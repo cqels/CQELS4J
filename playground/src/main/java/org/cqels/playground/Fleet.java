@@ -113,6 +113,11 @@ public final class Fleet {
 
     private Fleet() { }
 
+    /** The part of an instance IRI after its last {@code /}: {@code EV-7Q2} for {@link #EV1}. */
+    public static String shortId(String iri) {
+        return iri.substring(iri.lastIndexOf('/') + 1);
+    }
+
     /**
      * Zero-pad a minted identifier so that <strong>lexicographic order matches minting order</strong>.
      *

@@ -111,8 +111,8 @@ public class PersistentViolationAsp {
                             String r = String.valueOf(row.get("r"));
                             flagged.add(v);
                             if (printed.add(v + "|" + r)) {
-                                System.out.println("  PERSISTENT VIOLATION -> " + shortId(v)
-                                        + " (3rd consecutive over-limit reading: " + shortId(r) + ")");
+                                System.out.println("  PERSISTENT VIOLATION -> " + Fleet.shortId(v)
+                                        + " (3rd consecutive over-limit reading: " + Fleet.shortId(r) + ")");
                             }
                         }
 
@@ -154,9 +154,9 @@ public class PersistentViolationAsp {
         boolean over = speedKmh > DEPOT_LIMIT_KMH;
         // Log first: the ASP path solves synchronously inside push, so a derived atom
         // prints immediately after the reading that completed its chain.
-        System.out.println("push: " + shortId(vehicle) + " reading " + String.format("%02d", seq)
+        System.out.println("push: " + Fleet.shortId(vehicle) + " reading " + String.format("%02d", seq)
                 + " @ " + speedKmh + " km/h " + (over ? "(OVER limit)" : "(compliant)"));
-        IRI reading = VF.createIRI(Fleet.EX + "reading/" + shortId(vehicle)
+        IRI reading = VF.createIRI(Fleet.EX + "reading/" + Fleet.shortId(vehicle)
                 + "-" + String.format("%02d", seq));
         stream.push(VF.createStatement(reading, VF.createIRI(Fleet.RDF_TYPE), VF.createIRI(Fleet.OBSERVATION)));
         stream.push(VF.createStatement(reading, VF.createIRI(Fleet.MADE_BY_SENSOR), VF.createIRI(sensor)));
@@ -167,9 +167,5 @@ public class PersistentViolationAsp {
             stream.push(VF.createStatement(reading,
                     VF.createIRI(SPEED_VIOLATION_IN), VF.createIRI(DEPOT_ZONE)));
         }
-    }
-
-    private static String shortId(String iri) {
-        return iri.substring(iri.lastIndexOf('/') + 1);
     }
 }

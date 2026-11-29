@@ -138,7 +138,7 @@ public class DriverAttentionWatchdog {
     /** Push one raw speed reading ({@code <vehicle> vss:Speed value}) at an explicit event time (ms). */
     private static void pushSpeed(DataStream stream, String vehicle, double kmh, long timestamp) {
         stream.push(VF.createIRI(vehicle), VF.createIRI(Fleet.SPEED), kmh, timestamp);
-        System.out.println("push: " + vehicle.substring(vehicle.lastIndexOf('/') + 1)
+        System.out.println("push: " + Fleet.shortId(vehicle)
                 + " vss:Speed " + kmh + " @ " + timestamp + " ms");
     }
 }

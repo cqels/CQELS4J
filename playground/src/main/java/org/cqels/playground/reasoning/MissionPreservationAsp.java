@@ -105,7 +105,7 @@ public class MissionPreservationAsp {
                                     result, "needs_charge", List.of("v"))) {
                                 String v = String.valueOf(row.get("v"));
                                 if (printed.add("needs_charge|" + v)) {
-                                    System.out.println("  needs_charge    -> " + shortId(v));
+                                    System.out.println("  needs_charge    -> " + Fleet.shortId(v));
                                 }
                             }
                             for (Map<String, Object> row : AspResultMapper.toRows(
@@ -113,7 +113,7 @@ public class MissionPreservationAsp {
                                 String v = String.valueOf(row.get("v"));
                                 atRisk.add(v);
                                 if (printed.add("mission_at_risk|" + v)) {
-                                    System.out.println("  MISSION AT RISK -> " + shortId(v)
+                                    System.out.println("  MISSION AT RISK -> " + Fleet.shortId(v)
                                             + " (below reserve and NOT charging)");
                                 }
                             }
@@ -157,14 +157,14 @@ public class MissionPreservationAsp {
     private static void pushReserve(DataStream stream, String vehicle, int reservePercent) {
         stream.push(VF.createStatement(VF.createIRI(vehicle),
                 VF.createIRI(NEXT_DUTY_RESERVE), VF.createLiteral(band(reservePercent))));
-        System.out.println("push: " + shortId(vehicle) + " nextDutyReserve " + reservePercent + " %");
+        System.out.println("push: " + Fleet.shortId(vehicle) + " nextDutyReserve " + reservePercent + " %");
     }
 
     /** Announce that a vehicle is plugged in at a station. */
     private static void pushChargingAt(DataStream stream, String vehicle, String station) {
         stream.push(VF.createStatement(VF.createIRI(vehicle),
                 VF.createIRI(CHARGING_AT), VF.createIRI(station)));
-        System.out.println("push: " + shortId(vehicle) + " chargingAt " + shortId(station));
+        System.out.println("push: " + Fleet.shortId(vehicle) + " chargingAt " + Fleet.shortId(station));
     }
 
     /**
@@ -174,7 +174,7 @@ public class MissionPreservationAsp {
     private static void pushSocBand(DataStream stream, String sensor, String vehicle, int socPercent) {
         // Log first: the ASP path solves synchronously inside push, so derived atoms
         // print immediately after the reading that triggered them.
-        System.out.println("push: " + shortId(vehicle) + " SoC " + socPercent + " %");
+        System.out.println("push: " + Fleet.shortId(vehicle) + " SoC " + socPercent + " %");
         IRI obs = VF.createIRI(Fleet.EX + "obs/soc-" + OBS_SEQ.incrementAndGet());
         stream.push(VF.createStatement(obs, VF.createIRI(Fleet.RDF_TYPE), VF.createIRI(Fleet.OBSERVATION)));
         stream.push(VF.createStatement(obs, VF.createIRI(Fleet.MADE_BY_SENSOR), VF.createIRI(sensor)));
@@ -186,9 +186,5 @@ public class MissionPreservationAsp {
     /** Three-digit zero-padded percent band: lexical order == numeric order for 0–100. */
     private static String band(int percent) {
         return String.format("%03d", percent);
-    }
-
-    private static String shortId(String iri) {
-        return iri.substring(iri.lastIndexOf('/') + 1);
     }
 }
