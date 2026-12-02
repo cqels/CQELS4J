@@ -48,7 +48,7 @@ The worked examples are
 | A profile that combines messages | A wider window (`[RANGE]`, `[TRIPLES n]`) joins and aggregates across messages. The draft allows combining when a profile says so (§1.3) but has not yet defined profiles (§3), so treating the window as that choice is this demo's reading, not the draft's |
 | Blank nodes scoped to a message | Holds when each message is parsed on its own, which both readers below do |
 | A message is a dataset | The engine keeps a quad's graph name, and since `2.0.0-alpha.23` a query reads it with `GRAPH ?g { … }` inside the `STREAM` block ([#125](https://github.com/cqels/CQELS4J/issues/125)): one element holding a quad in graph `g` and a triple in the default graph gives one row, `g` with the quad's object |
-| Producing messages (§4.4, `CONSTRUCT` results) | Since `2.0.0-alpha.23`, a continuous `CONSTRUCT` over one stream, registered with `CQELSEngine.registerConstructQuery`, emits one RDF Message per solution ([#45](https://github.com/cqels/CQELS4J/issues/45)); a static graph pattern, a second stream or `SEQ` is refused. The demos here still write `SELECT` rows out as messages |
+| Producing messages (§4.4, `CONSTRUCT` results) | Since `2.0.0-alpha.23`, a continuous `CONSTRUCT` over one stream, registered with `CQELSEngine.registerConstructQuery`, emits one RDF Message per solution whose filled template is not empty ([#45](https://github.com/cqels/CQELS4J/issues/45)); a static graph pattern, a second stream or `SEQ` is refused. The demos here still write `SELECT` rows out as messages |
 
 ## 3. What the engine provides
 

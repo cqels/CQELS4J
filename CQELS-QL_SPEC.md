@@ -62,7 +62,9 @@ WHERE {
 queries deliver each solution as a row of variable bindings (variable → value); since
 `2.0.0-alpha.23` a CQELS-QL `CONSTRUCT`, registered with `registerConstructQuery`, delivers each
 solution's filled template as one `GraphStreamElement` (an RDF Message) carrying the arrival's event
-time; CEP queries deliver a matched event sequence. Results are delivered to a listener as the engine evaluates the stream (see
+time. As in SPARQL, a template triple with an unbound variable is left out, and a solution whose
+template comes out empty emits no message: measured on `2.0.0-alpha.23`, a template over a variable
+the `WHERE` never binds emitted nothing while the same query as `SELECT` returned its two rows; CEP queries deliver a matched event sequence. Results are delivered to a listener as the engine evaluates the stream (see
 [`GETTING_STARTED.md`](GETTING_STARTED.md)).
 
 ---
@@ -599,6 +601,17 @@ are called out.
   so a row that leaves the window and comes back is reported again: measured on `2.0.0-alpha.23`,
   `Istream(DISTINCT ?v)` under `[RANGE 2s]` over 10 @0, 20 @3000 and 10 @6000 reports 10, 20, 10.
   To report each row once over the query's life, de-duplicate in the listener.
+- **`CONSTRUCT`**, since `2.0.0-alpha.23` ([#45](https://github.com/cqels/CQELS4J/issues/45)):
+  register it with `CQELSEngine.registerConstructQuery`, which hands the listener one
+  `GraphStreamElement` per solution whose filled template is not empty (see *Result shape* above);
+  `registerCqelsQuery` refuses it. Measured on `2.0.0-alpha.23`,
+  `CONSTRUCT { ?o ex:double ?y } … [NOW] … BIND(?v * 2 AS ?y)` emits `(a ex:double 2)` and then
+  `(b ex:double 10)`, and `CONSTRUCT Istream { … }` emits only new solutions. It runs on a
+  single-stream query over `[NOW]`, `[RANGE]`, `[SLIDE]` or `[TRIPLES]`, with `FILTER`, `BIND` and
+  property paths in the `STREAM` block; a static graph pattern, a second stream and `SEQ` are
+  refused at registration, and the `CONSTRUCT WHERE { … }` short form is a syntax error. A
+  listener that pushes each element into another stream chains it: a `SELECT` over that stream
+  reads the constructed triples.
 - **Aggregates:** `COUNT(*)` / `COUNT(?v)`, `SUM`, `AVG`, `MIN`, `MAX`, `GROUP_CONCAT(?v; SEPARATOR=", ")`,
   and since `2.0.0-alpha.22` per-aggregate `DISTINCT` (`COUNT(DISTINCT ?v)`).
   *Note:* `GROUP BY` selects **per-group** results rather than global ones; it is **not** required

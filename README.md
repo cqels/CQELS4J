@@ -291,7 +291,7 @@ engine's N-Quads codec covers that log format. It records the measured gaps
 [#133](https://github.com/cqels/CQELS4J/issues/133) outside N-Quads) and what closed since
 `2.0.0-alpha.23`: `GRAPH` inside a `STREAM` block reads a message's named graphs
 ([#125](https://github.com/cqels/CQELS4J/issues/125)), a continuous `CONSTRUCT` emits one message
-per solution ([#45](https://github.com/cqels/CQELS4J/issues/45)), and the codec carries RDF 1.2
+per solution with a non-empty template ([#45](https://github.com/cqels/CQELS4J/issues/45)), and the codec carries RDF 1.2
 triple terms.
 
 It also describes what this repository adds:

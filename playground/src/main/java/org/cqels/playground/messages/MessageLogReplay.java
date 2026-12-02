@@ -58,7 +58,7 @@ import org.eclipse.rdf4j.rio.RDFFormat;
  *       new Turtle log, which is read back to check it round-trips. The message is built from the
  *       row with a template here. Since {@code 2.0.0-alpha.23} a single-stream query can do this
  *       itself with a continuous {@code CONSTRUCT}, registered through
- *       {@code CQELSEngine.registerConstructQuery}, which emits one RDF Message per solution
+ *       {@code CQELSEngine.registerConstructQuery}, which emits one RDF Message per solution whose filled template is not empty
  *       (<a href="https://github.com/cqels/CQELS4J/issues/45">#45</a>).</li>
  * </ol>
  *
