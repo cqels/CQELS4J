@@ -335,8 +335,10 @@ on startup. A stored access policy survives too, and it denies `register_reasoni
 governed store has no `entail` recall after a restart. Since `2.0.0-alpha.23` the text-search index
 is rebuilt at start from the long-term and `cqels://memory/user/…` graphs
 (`CQELS_MCP_SEMANTIC_INDEX_PATH` keeps it on disk), so text recall reaches older facts there. Facts
-in other named graphs are not re-indexed, and a raw-SPARQL `forget_memory` leaves the index stale
-until the next start.
+in other named graphs are not re-indexed. A raw-SPARQL `forget_memory` leaves the index stale: an
+in-memory index until the next start, a durable one even across a restart (measured on
+`2.0.0-alpha.23`, text recall still returned the deleted fact after a clean restart), so stop the
+server, delete the index directory and start it again.
 
 `CQELS_MCP_STORAGE_BACKEND` / `CQELS_MCP_STORAGE_PATH` are a different setting: they journal
 *stream* data and do not persist stored facts.

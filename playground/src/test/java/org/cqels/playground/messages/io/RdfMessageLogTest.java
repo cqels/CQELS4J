@@ -379,6 +379,17 @@ class RdfMessageLogTest {
         Statement badInner = VF.createStatement(iri("http://e/s"), iri("http://e/p"),
                 VF.createTriple(iri("http://e/a b"), iri("http://e/b"), iri("http://e/c")));
         assertThrows(IllegalArgumentException.class, () -> RdfMessageLog.writeNQuads(List.of(List.of(badInner))));
+        Statement nestedSubject = VF.createStatement(iri("http://e/s"), iri("http://e/p"),
+                VF.createTriple(VF.createTriple(iri("http://e/a"), iri("http://e/b"), iri("http://e/c")),
+                        iri("http://e/p"), iri("http://e/o")));
+        e = assertThrows(IllegalArgumentException.class,
+                () -> RdfMessageLog.writeNQuads(List.of(List.of(nestedSubject))));
+        assertTrue(e.getMessage().contains("#133"), e.getMessage());
+        Statement badDatatype = VF.createStatement(iri("http://e/s"), iri("http://e/p"),
+                VF.createTriple(iri("http://e/a"), iri("http://e/b"), VF.createLiteral("x", iri("http://e/bad type"))));
+        assertThrows(IllegalArgumentException.class, () -> RdfMessageLog.writeNQuads(List.of(List.of(badDatatype))));
+        assertThrows(IllegalArgumentException.class, () -> RdfMessageLog.writeNQuads(List.of(List.of(
+                VF.createStatement(iri("http://e/s"), iri("http://e/p"), VF.createLiteral("x", iri("http://e/bad type")))))));
     }
 
     @Test

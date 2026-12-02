@@ -13,6 +13,7 @@ import java.util.regex.Pattern;
 import org.cqels.stream.codec.RdfMessageCodec;
 import org.eclipse.rdf4j.model.Model;
 import org.eclipse.rdf4j.model.IRI;
+import org.eclipse.rdf4j.model.Literal;
 import org.eclipse.rdf4j.model.Statement;
 import org.eclipse.rdf4j.model.Value;
 import org.eclipse.rdf4j.model.Triple;
@@ -252,7 +253,7 @@ public final class RdfMessageLog {
                     throw new IllegalArgumentException("message " + n + " has a statement in graph "
                             + st.getContext() + "; " + format + " has no named graphs");
                 }
-                if (st.getSubject() instanceof Triple) {
+                if (st.getSubject() instanceof Triple || hasTripleTermSubject(st.getObject())) {
                     throw new IllegalArgumentException("message " + n + " holds a triple term as a"
                             + " subject, which RDF 1.2 does not allow and RDF4J 4.3.8 would write as"
                             + " RDF-star (#133)");
@@ -266,11 +267,22 @@ public final class RdfMessageLog {
         }
     }
 
-    /** Refuse an IRI no syntax can write unchanged, looking inside triple terms too. */
+    /** Whether a triple term, at any depth, has a triple term as its subject. */
+    private static boolean hasTripleTermSubject(Value v) {
+        return v instanceof Triple t
+                && (t.getSubject() instanceof Triple || hasTripleTermSubject(t.getObject()));
+    }
+
+    /**
+     * Refuse an IRI no syntax can write unchanged, looking inside triple terms and at a literal's
+     * datatype too.
+     */
     private static void checkIris(int n, Value... values) {
         for (Value v : values) {
             if (v instanceof Triple t) {
                 checkIris(n, t.getSubject(), t.getPredicate(), t.getObject());
+            } else if (v instanceof Literal l) {
+                checkIris(n, l.getDatatype());
             } else if (v instanceof IRI iri && !isWritableIri(iri.stringValue())) {
                 throw new IllegalArgumentException("message " + n + " holds the IRI <" + iri
                         + ">, whose characters no RDF syntax can write unchanged");

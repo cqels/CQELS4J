@@ -547,8 +547,11 @@ runs:
 
 Over an aggregate it runs only where the incremental route folds one `COUNT` / `SUM` / `AVG` /
 `MIN` / `MAX` over one stream triple pattern once per closed window (`[RANGE d]`, `EMIT ON_CLOSE`,
-and since `2.0.0-alpha.23` the default `[SLIDE d STEP s]`); a window's row is reported only when it
-differs from the previous window's. Other shapes are refused at registration, with a message naming
+and since `2.0.0-alpha.23` the default `[SLIDE d STEP s]`), with or without `GROUP BY` and
+`HAVING`; a window's row is reported only when it differs from the previous window's. Measured on
+`2.0.0-alpha.23` under `[RANGE 3s]` over elements at 100, 1500, 3500 and 7000 ms,
+`SELECT Istream(?c (COUNT(*) AS ?n)) … GROUP BY ?c HAVING(COUNT(*) > 0)` reports `n=2`, then
+`n=1`. Other shapes are refused at registration, with a message naming
 the construct:
 
 - a single stream pattern with a **fixed predicate** and no `ORDER BY` / `LIMIT`, under `[RANGE]`,
@@ -557,8 +560,8 @@ the construct:
   accepted: measured, `STREAM A { ?c ?p ?s }` under `[RANGE 3s]` with `Istream(?s)` emits one new
   row per arrival, where the plain projection emits one and then two.
 - a join across several streams, and a directional window;
-- any other aggregate (over a join, or under `EMIT ON_UPDATE`), `GROUP BY`, `HAVING`,
-  `FILTER(SEQ(...))`, and `ORDER BY` / `LIMIT` under `[NOW]`;
+- any other aggregate — over a join, or under `EMIT ON_UPDATE` — with or without `GROUP BY` or
+  `HAVING`; `FILTER(SEQ(...))`; and `ORDER BY` / `LIMIT` under `[NOW]`;
 - `SELECT DISTINCT Istream(…)`, refused when parsed with the hint
   `DISTINCT goes inside: Istream(DISTINCT ...)`.
 

@@ -181,7 +181,8 @@ final class StaticJoinProbes {
      * Measured under {@code [NOW]}: {@code SELECT ?r ?city} answers nothing; the control, the same
      * query also projecting {@code ?p}, answers the one row.
      *
-     * <p>Returns {@code 1 row} (the fix), {@code 0 rows} (before alpha.23), or the count.
+     * <p>Returns {@code 1 row} when the one row is exactly {@code r1, Berlin} (the fix),
+     * {@code 0 rows} (before alpha.23), or the rows.
      */
     static String unionWithUnprojectedJoinVariable() throws Exception {
         Seeder seeded = engine -> {
@@ -201,8 +202,12 @@ final class StaticJoinProbes {
             DIVERGENCES.add("REGRESSED — the control (UNION with ?p projected) returned " + control
                     + ", not one row\n      the static UNION itself is failing; the projection verdict is meaningless");
         }
-        int n = run(seeded, shape.formatted(C, "?r ?city"), request).size();
-        return n == 0 ? "0 rows" : n == 1 ? "1 row" : n + " rows";
+        // The exact row, not a count: a row without ?city (or with another r) must not read as the fix.
+        List<Object> rows = run(seeded, shape.formatted(C, "?r ?city"), request);
+        if (rows.isEmpty()) {
+            return "0 rows";
+        }
+        return exactRows(rows, List.of(row("r", iri("r1"), "city", "Berlin"))) ? "1 row" : String.valueOf(rows);
     }
 
     /**
