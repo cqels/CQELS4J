@@ -303,7 +303,7 @@ Beside the suite, there are four more test classes:
 
 | Test class | Tests | What it covers |
 |---|---|---|
-| [`RdfMessageLogTest`](playground/src/test/java/org/cqels/playground/messages/io/RdfMessageLogTest.java) | 30 | Turtle/TriG token boundaries checked against RDF4J's own parse, prefix carry, version labels, the RDF 1.2 refusals, writer round trips |
+| [`RdfMessageLogTest`](playground/src/test/java/org/cqels/playground/messages/io/RdfMessageLogTest.java) | 31 | Turtle/TriG token boundaries checked against RDF4J's own parse, prefix carry, version labels, the RDF 1.2 refusals, N-Quads triple terms, writer round trips |
 | [`JsonLdMessageLogTest`](playground/src/test/java/org/cqels/playground/messages/io/JsonLdMessageLogTest.java) | 20 | NDJSON line rules, context messages, offline contexts, JSON-LD 1.1 refusals (including a property-valued `@index`), numbers typed as direct RDF4J types them and those beyond `xsd:double`, YAML 1.2 scalars, tags, merge keys, versions and document rules, writer round trips (number spellings, unwritable IRIs) |
 | [`RdfXmlMessageLogTest`](playground/src/test/java/org/cqels/playground/messages/io/RdfXmlMessageLogTest.java) | 13 | inheritance and overrides, `xmlns=""`, character references, XML literals, content after the log, `rdf:version`, refusals, round trips, and the writer's read-back check (including its speed on 200 alike blank nodes and a ring of 200) |
 | [`SseMessageChannelTest`](playground/src/test/java/org/cqels/playground/messages/io/SseMessageChannelTest.java) | 4 | the event-stream rules, UTF-8 and CR line ends, case-insensitive media types, two clients in parallel, and a loopback run with both payload types |

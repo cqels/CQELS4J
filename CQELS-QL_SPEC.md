@@ -577,10 +577,11 @@ are called out.
   refused at registration; earlier alphas silently returned the bare aggregate (`?c = 2`, not `20`).
   Since `2.0.0-alpha.22` the arithmetic can go over the aggregate's alias instead: measured,
   `(COUNT(*) AS ?n) (?n * 10 AS ?scaled)` under `[TRIPLES 3]` reports 10, 20, 30. An expression
-  over plain variables, such as `(STR(?x) AS ?out)`, is accepted only in a query with an aggregate
-  or `GROUP BY`; elsewhere it is refused at registration with a message naming the rewrite,
-  `BIND(STR(?x) AS ?out)` in `WHERE` (measured on `2.0.0-alpha.23`,
-  [#131](https://github.com/cqels/CQELS4J/issues/131)). On a single-pattern stream query, `DISTINCT` is scoped to the
+  over plain variables, such as `(STR(?x) AS ?out)`, is accepted only in a query with an aggregate:
+  measured on `2.0.0-alpha.23`, `SELECT ?c (STR(?c) AS ?out) (COUNT(*) AS ?n) … GROUP BY ?c` reports
+  `out` beside `n`. Without an aggregate — `GROUP BY` alone is not enough — it is refused at
+  registration with a message naming the rewrite, `BIND(STR(?x) AS ?out)` in `WHERE`
+  ([#131](https://github.com/cqels/CQELS4J/issues/131)). On a single-pattern stream query, `DISTINCT` is scoped to the
   window. Under `[NOW]` that means one arrival: since `2.0.0-alpha.21` the same projection from two
   arrivals is reported twice. With `ORDER BY … LIMIT`, alpha.21 could also repeat a projection
   within one arrival, once for each row that improved the sort (upstream #904). Measured on
@@ -592,8 +593,10 @@ are called out.
   beside a static pattern de-duplicate within each evaluation instead of over the query's life:
   over `STREAM S { ?o ?p ?v }` the same input reports `[10] [10] [10,20] [10,20,30] [10] [10,40]`,
   one bracket per arrival. Before `2.0.0-alpha.23` they reported 10, 20, 30, 40, once each for the
-  query's life. To report each row once, use `Istream(DISTINCT …)` (§8) or de-duplicate in the
-  listener.
+  query's life. `Istream(DISTINCT …)` (§8) reports a row when it enters the window's distinct rows,
+  so a row that leaves the window and comes back is reported again: measured on `2.0.0-alpha.23`,
+  `Istream(DISTINCT ?v)` under `[RANGE 2s]` over 10 @0, 20 @3000 and 10 @6000 reports 10, 20, 10.
+  To report each row once over the query's life, de-duplicate in the listener.
 - **Aggregates:** `COUNT(*)` / `COUNT(?v)`, `SUM`, `AVG`, `MIN`, `MAX`, `GROUP_CONCAT(?v; SEPARATOR=", ")`,
   and since `2.0.0-alpha.22` per-aggregate `DISTINCT` (`COUNT(DISTINCT ?v)`).
   *Note:* `GROUP BY` selects **per-group** results rather than global ones; it is **not** required
