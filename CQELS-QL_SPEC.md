@@ -169,7 +169,9 @@ window, so one anchor can give several matches (see [§7](#7-complex-event-proce
 > Write `m` for the largest event time the stream has shown. Under `LATENESS d` an element at or
 > below `m − d − 1` is dropped and counted by `lateDropCount`. The reorder stage passes the others to
 > the query in event-time order, once event time has moved `d + 1` ms past them (a later element or
-> `advanceTo`), so their rows arrive that much later. Measured on `2.0.0-alpha.23` under
+> `advanceTo`), so their rows arrive that much later. `LATENESS 0s` holds nothing back: measured on
+> `2.0.0-alpha.23`, `[RANGE 2s LATENESS 0s]` emitted an element's row as soon as it was pushed,
+> where `LATENESS 1ms` waited for `advanceTo(2)`. Measured on `2.0.0-alpha.23` under
 > `[RANGE 2s LATENESS 1s]`: a plain `SELECT` emitted the row of an element at 0 only at
 > `advanceTo(1001)`; elements pushed at 1500 and then 1200 were emitted as 1200, 1500 when an element
 > at 3000 arrived; an element at 1000 pushed after that was dropped. Since `2.0.0-alpha.23` the
@@ -457,9 +459,12 @@ the same on alpha.22): a single-pattern event fires on an element pushed as one 
 even one of a single statement ([#87](https://github.com/cqels/CQELS4J/issues/87)). Multi-pattern
 events fire on collections.
 
-Since `2.0.0-alpha.23` an event pattern compares a constant object by RDF term equality: a literal,
-number or boolean object is a constant, not a variable; an IRI does not match a literal holding its
-text; and a default-prefix name (`:A`) or a literal containing a colon matches its own term. Measured
+Since `2.0.0-alpha.23` an event pattern treats a literal, number or boolean object as a constant,
+not a variable. An IRI and a quoted literal compare by RDF term equality: an IRI does not match a
+literal holding its text, a default-prefix name (`:A`) or a literal containing a colon matches its
+own term, and `"5"^^xsd:integer` matches only that term. A bare number or boolean compares by
+lexical form instead: measured on `2.0.0-alpha.23`, `5` matches `"5"`, `"5"^^xsd:int` and
+`"5"^^xsd:integer` but not `"05"^^xsd:integer`, and `true` matches `"true"` and `"TRUE"`. Measured
 on `2.0.0-alpha.23`: `?e ex:level 5` no longer matches `ex:level 7`, and `?e ex:kind :A` now matches
 `ex:kind ex:A` under `PREFIX : <http://example.org/>`; before `2.0.0-alpha.23` the first matched
 and the second did not.
