@@ -35,9 +35,10 @@ final class AggregateProbes {
      *
      * <p>Deliberately stated as one measured shape rather than a rule. Neighbouring shapes differ in
      * <em>which elements are aggregated</em>, not merely in when results appear, and the boundary
-     * between them is not derivable from pattern and aggregate counts: adding {@code HAVING}, a
-     * static join or {@code OPTIONAL} switches this same query to a rolling window, while
-     * {@code FILTER} and {@code GROUP BY} do not. {@code CQELS-QL_SPEC.md} §9 carries the measured
+     * between them is not derivable from pattern and aggregate counts: adding a static join
+     * switches this same query to a rolling window, while {@code FILTER}, {@code GROUP BY} and,
+     * since 2.0.0-alpha.23, {@code HAVING} and {@code OPTIONAL} do not (before alpha.23 those two
+     * made it rolling too). {@code CQELS-QL_SPEC.md} §9 carries the measured
      * table; this check pins one row of it.
      *
      * <p>Two earlier versions of this check were wrong, which is why it looks the way it does:

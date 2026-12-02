@@ -58,9 +58,11 @@ WHERE {
 [GROUP BY <vars>] [HAVING(<expr>)] [ORDER BY <conds>] [LIMIT <n>]
 ```
 
-**Result shape.** A registered query emits a continuous result stream. CQELS-QL / CypherQL queries deliver
-each solution as a row of variable bindings (variable → value); CEP queries deliver a matched event
-sequence. Results are delivered to a listener as the engine evaluates the stream (see
+**Result shape.** A registered query emits a continuous result stream. CQELS-QL `SELECT` and CypherQL
+queries deliver each solution as a row of variable bindings (variable → value); since
+`2.0.0-alpha.23` a CQELS-QL `CONSTRUCT`, registered with `registerConstructQuery`, delivers each
+solution's filled template as one `GraphStreamElement` (an RDF Message) carrying the arrival's event
+time; CEP queries deliver a matched event sequence. Results are delivered to a listener as the engine evaluates the stream (see
 [`GETTING_STARTED.md`](GETTING_STARTED.md)).
 
 ---
