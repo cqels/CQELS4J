@@ -26,9 +26,10 @@ does exactly two things — in an order that leaves no startup race:
    runs. No tools are re-implemented here, and because the world is on disk **before the
    transport comes up**, even a client's very first `tools/call` sees the seed. Seeded facts
    are indistinguishable from client-stored knowledge for SPARQL `query` and pattern
-   `recall_memory`. (One boundary: `recall_memory`'s free-text / vector search only indexes
-   facts that arrive through `store_memory` at runtime, so use SPARQL or pattern recall to
-   reach the seed.)
+   `recall_memory`. Since `2.0.0-alpha.23` free-text recall reaches the seed as well: at start
+   the server rebuilds its text index from the long-term and `cqels://memory/user/…` graphs
+   (measured: "Semantic index rebuilt from the RDF store: 43 statement(s) indexed", after
+   which `recall_memory {text: "Route"}` returns the seeded `svc:route` facts).
 
 The per-launch temp store keeps demo semantics **ephemeral** (a fresh world each run — the
 directory is removed on shutdown, and two launches can never collide on a store lock). Set
@@ -196,7 +197,7 @@ Two options:
 
 - **The published server, natively.** `org.cqels:cqels-mcp` ships a ready-to-run `-shaded`
   jar with a built-in Streamable-HTTP transport. Download it from the
-  [2.0.0-alpha.22 release](https://github.com/cqels/CQELS4J/releases/tag/v2.0.0-alpha.22)
+  [2.0.0-alpha.23 release](https://github.com/cqels/CQELS4J/releases/tag/v2.0.0-alpha.23)
   (no credentials needed) and run it with `CQELS_MCP_TRANSPORT=http`
   (host/port/path, bearer-token auth, and origin allow-lists are configurable via
   `CQELS_MCP_HTTP_*` environment variables). This is the production remote path — it starts

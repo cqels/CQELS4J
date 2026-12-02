@@ -40,7 +40,10 @@ import org.eclipse.rdf4j.rio.turtle.TurtleWriterSettings;
  *       codec rejects it) and every comment-only line (the codec opens an empty message for one
  *       after the last delimiter); and when the last message is empty it writes one more
  *       delimiter, which the codec's writer omits, so that the empty message survives
- *       re-reading.</li>
+ *       re-reading. Since {@code 2.0.0-alpha.23} the codec reads and writes an RDF 1.2 triple term
+ *       {@code <<( s p o )>>} in the object position
+ *       (<a href="https://github.com/cqels/CQELS4J/issues/133">#133</a>), so these two formats
+ *       carry one; the others refuse it.</li>
  *   <li><em>Turtle and TriG</em> are this class's. RDF4J 4.3.8, the version the engine ships,
  *       rejects both {@code VERSION} and {@code MESSAGE}, so the log is tokenised here and each
  *       message is handed to RDF4J's ordinary Turtle or TriG parser.</li>
@@ -153,12 +156,14 @@ public final class RdfMessageLog {
 
     /**
      * Write an N-Quads RDF Message Log with the engine's writer, adding a final delimiter when the
-     * last message is empty so that it survives re-reading (#126). Named graphs are kept.
+     * last message is empty so that it survives re-reading (#126). Named graphs are kept, and so
+     * is a triple term in the object position, which the engine's writer writes as RDF 1.2's
+     * {@code <<( s p o )>>} since {@code 2.0.0-alpha.23} (#133).
      *
-     * @throws IllegalArgumentException if a statement holds a triple term (#133)
+     * @throws IllegalArgumentException if a statement holds a triple term as its subject (#133)
      */
     public static String writeNQuads(List<? extends Collection<Statement>> messages) {
-        checkWritable(messages, true, "N-Quads");
+        checkWritable(messages, true, "N-Quads", true);
         String log = RdfMessageCodec.writeNQuads(messages);
         if (!messages.isEmpty() && messages.get(messages.size() - 1).isEmpty()) {
             log = (log.endsWith("\n") ? log : log + "\n") + "MESSAGE\n";
@@ -227,6 +232,18 @@ public final class RdfMessageLog {
      * graph name where the format has no named graphs.
      */
     static void checkWritable(List<? extends Collection<Statement>> messages, boolean graphs, String format) {
+        checkWritable(messages, graphs, format, false);
+    }
+
+    /**
+     * As {@link #checkWritable(List, boolean, String)}, but with {@code tripleTermObjects} a triple
+     * term in the object position is accepted: the engine's N-Quads writer writes it as RDF 1.2's
+     * {@code <<( s p o )>>} since {@code 2.0.0-alpha.23}. A triple term as subject is still refused,
+     * because RDF 1.2 allows one only as an object, and so is an IRI inside a triple term that no
+     * syntax can write unchanged.
+     */
+    static void checkWritable(List<? extends Collection<Statement>> messages, boolean graphs, String format,
+                              boolean tripleTermObjects) {
         int n = 0;
         for (Collection<Statement> message : messages) {
             n++;
@@ -235,16 +252,28 @@ public final class RdfMessageLog {
                     throw new IllegalArgumentException("message " + n + " has a statement in graph "
                             + st.getContext() + "; " + format + " has no named graphs");
                 }
-                if (st.getSubject() instanceof Triple || st.getObject() instanceof Triple) {
+                if (st.getSubject() instanceof Triple) {
+                    throw new IllegalArgumentException("message " + n + " holds a triple term as a"
+                            + " subject, which RDF 1.2 does not allow and RDF4J 4.3.8 would write as"
+                            + " RDF-star (#133)");
+                }
+                if (st.getObject() instanceof Triple && !tripleTermObjects) {
                     throw new IllegalArgumentException("message " + n + " holds a triple term, which"
                             + " cannot be written faithfully with RDF4J 4.3.8 (#133)");
                 }
-                for (Value v : new Value[] {st.getSubject(), st.getPredicate(), st.getObject(), st.getContext()}) {
-                    if (v instanceof IRI iri && !isWritableIri(iri.stringValue())) {
-                        throw new IllegalArgumentException("message " + n + " holds the IRI <" + iri
-                                + ">, whose characters no RDF syntax can write unchanged");
-                    }
-                }
+                checkIris(n, st.getSubject(), st.getPredicate(), st.getObject(), st.getContext());
+            }
+        }
+    }
+
+    /** Refuse an IRI no syntax can write unchanged, looking inside triple terms too. */
+    private static void checkIris(int n, Value... values) {
+        for (Value v : values) {
+            if (v instanceof Triple t) {
+                checkIris(n, t.getSubject(), t.getPredicate(), t.getObject());
+            } else if (v instanceof IRI iri && !isWritableIri(iri.stringValue())) {
+                throw new IllegalArgumentException("message " + n + " holds the IRI <" + iri
+                        + ">, whose characters no RDF syntax can write unchanged");
             }
         }
     }

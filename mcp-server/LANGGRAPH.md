@@ -145,8 +145,10 @@ Arguments you will use most:
   then `text`, then `pattern`:
   - `pattern: {subject?, predicate?, object?}` — omitted positions are wildcards, but give at least
     one; add `entail: true` for inferred triples or `role` for governed recall.
-  - `text` — text search. The published server searches lexically: `mode: "vector"` is refused
+  - `text` — text search. By default the server searches lexically: `mode: "vector"` is refused
     because no embedding provider is enabled, and `"hybrid"` ranks by the lexical match alone.
+    Since `2.0.0-alpha.23`, `CQELS_MCP_VECTOR_SEARCH=true` enables vector and hybrid search, with a
+    hashing embedder or an OpenAI- or Ollama-compatible one named by `CQELS_S2_EMBEDDING_URL`.
   - `sparql` — a full SELECT or CONSTRUCT.
   - `queryId` — drain the results of a watch (section 6).
   - The metadata filters `asOf`, `minConfidence`, `source` and `includeMeta` work with `pattern`
@@ -259,7 +261,9 @@ await t["forget_stream_query"].ainvoke({"queryId": "hot"})
   bounded by `bufferSize` (default 100) and by size; when full, the oldest rows are dropped.
 - Always set `eventTime`. Without it the server uses arrival time, which is unsafe for windows.
 - Event `facts` objects are plain string literals unless `objectType` is `"uri"`. For numbers, dates
-  or other typed values use `nquads` as above; a string `"41.0"` does not satisfy `?t > 30`.
+  or other typed values use `nquads` as above; a string `"41.0"` does not satisfy `?t > 30`. Since
+  `2.0.0-alpha.23` a CEP pattern that names an IRI object matches only an IRI, not a literal holding
+  its text, so push such objects with `objectType: "uri"`.
 - Check a draft query with `validate_stream_query` before registering it. `FILTER(SEQ(...))`
   patterns need `cep: true`. The syntax references are the `cqels://docs/cqelsql` and
   `cqels://docs/cep` resources.
@@ -328,8 +332,11 @@ cqels = Client(StdioTransport(
 Stored facts with their metadata, access labels and policies, saved procedures, recorded events and
 decision traces then survive a restart. Watches and `register_reasoning` do not; register them again
 on startup. A stored access policy survives too, and it denies `register_reasoning` (section 9), so a
-governed store has no `entail` recall after a restart. The text-search index is rebuilt only as new facts are stored, so after a restart use
-`pattern` or `sparql` recall for older facts.
+governed store has no `entail` recall after a restart. Since `2.0.0-alpha.23` the text-search index
+is rebuilt at start from the long-term and `cqels://memory/user/…` graphs
+(`CQELS_MCP_SEMANTIC_INDEX_PATH` keeps it on disk), so text recall reaches older facts there. Facts
+in other named graphs are not re-indexed, and a raw-SPARQL `forget_memory` leaves the index stale
+until the next start.
 
 `CQELS_MCP_STORAGE_BACKEND` / `CQELS_MCP_STORAGE_PATH` are a different setting: they journal
 *stream* data and do not persist stored facts.

@@ -364,6 +364,24 @@ class RdfMessageLogTest {
     }
 
     @Test
+    void nQuadsCarryATripleTermObjectButRefuseATripleTermSubject() {
+        // #133, since 2.0.0-alpha.23: the engine codec writes <<( s p o )>> and reads it back
+        Statement quoted = VF.createStatement(iri("http://e/s"), iri("http://e/p"),
+                VF.createTriple(iri("http://e/a"), iri("http://e/b"), iri("http://e/c")));
+        String log = RdfMessageLog.writeNQuads(List.of(List.of(quoted)));
+        assertTrue(log.contains("<<( <http://e/a> <http://e/b> <http://e/c> )>>"), log);
+        assertEquals(List.of(List.of(quoted)), RdfMessageLog.parse(log, RDFFormat.NQUADS, BASE));
+        Statement subject = VF.createStatement(
+                VF.createTriple(iri("http://e/a"), iri("http://e/b"), iri("http://e/c")), iri("http://e/p"), iri("http://e/o"));
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> RdfMessageLog.writeNQuads(List.of(List.of(subject))));
+        assertTrue(e.getMessage().contains("#133"), e.getMessage());
+        Statement badInner = VF.createStatement(iri("http://e/s"), iri("http://e/p"),
+                VF.createTriple(iri("http://e/a b"), iri("http://e/b"), iri("http://e/c")));
+        assertThrows(IllegalArgumentException.class, () -> RdfMessageLog.writeNQuads(List.of(List.of(badInner))));
+    }
+
+    @Test
     void aBaseDirectionRightBeforeADotIsRefusedNotSwallowed() {
         String log = V + "PREFIX ex: <http://e/>\nex:s ex:p \"x\"@en--ltr.MESSAGE\nex:s ex:p 2 .\n";
         IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> ttl(log));

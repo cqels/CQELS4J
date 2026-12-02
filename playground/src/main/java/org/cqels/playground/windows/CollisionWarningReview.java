@@ -29,7 +29,7 @@ import org.eclipse.rdf4j.model.impl.SimpleValueFactory;
  * </ul>
  * A combined window holds both sides at once.
  *
- * <p><strong>How the window behaves</strong> (measured on {@code 2.0.0-alpha.22}):
+ * <p><strong>How the window behaves</strong> (measured on {@code 2.0.0-alpha.23}):
  * <ul>
  *   <li>Anchors sit on a fixed grid, one per {@code STEP}: 0, 1000, 2000 … ms of event time. They
  *       are <em>not</em> placed at events.</li>

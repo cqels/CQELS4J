@@ -145,7 +145,6 @@ class JsonLdMessageLogTest {
                 () -> JsonLdMessageLog.writeNdjson(List.of(List.of(quoted))),
                 () -> JsonLdMessageLog.writeYaml(List.of(List.of(quoted))),
                 () -> RdfXmlMessageLog.write(List.of(List.of(quoted)), Map.of()),
-                () -> RdfMessageLog.writeNQuads(List.of(List.of(quoted))),
                 () -> RdfMessageLog.writeTriG(List.of(List.of(quoted)), Map.of()))) {
             IllegalArgumentException e = assertThrows(IllegalArgumentException.class, write::run);
             assertTrue(e.getMessage().contains("#133"), e.getMessage());

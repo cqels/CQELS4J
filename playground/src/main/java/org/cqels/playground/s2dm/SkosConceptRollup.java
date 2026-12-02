@@ -47,7 +47,7 @@ import org.eclipse.rdf4j.model.impl.SimpleValueFactory;
  * the vehicle query and correctly stays out of the cabin one — the rollup follows the modelled
  * hierarchy rather than lifting everything everywhere.
  *
- * <p><strong>Known limit on 2.0.0-alpha.22:</strong> the hierarchy must be pushed into the stream.
+ * <p><strong>Known limit on 2.0.0-alpha.23:</strong> the hierarchy must be pushed into the stream.
  * The reasoner reads stream elements only, never the background graph — even though that is
  * exactly where an s2dm catalogue lives (#58). (An earlier version of this demo also listed the
  * two-hop rollup as not working. Measured on alpha.20 and later, it works, and the demo shows it.)
