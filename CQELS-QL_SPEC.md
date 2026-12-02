@@ -613,8 +613,9 @@ are called out.
   `CONSTRUCT { ?o ex:double ?y } … [NOW] … BIND(?v * 2 AS ?y)` emits `(a ex:double 2)` and then
   `(b ex:double 10)`, and `CONSTRUCT Istream { … }` emits only new solutions. It runs on a
   single-stream query over `[NOW]`, `[RANGE]`, `[SLIDE]` or `[TRIPLES]`, with `FILTER` and `BIND`
-  in the `STREAM` block, and with property paths there under `[RANGE]`, `[SLIDE]` or `[TRIPLES]`
-  only, as for `SELECT` (under `[NOW]` a path is refused); a static graph pattern, a second stream and `SEQ` are
+  in the `WHERE` beside the `STREAM` block (inside it they are a syntax error, as for `SELECT`),
+  and with property paths inside the `STREAM` block under `[RANGE]`, `[SLIDE]` or `[TRIPLES]`
+  only (under `[NOW]` a path is refused); a static graph pattern, a second stream and `SEQ` are
   refused at registration, and the `CONSTRUCT WHERE { … }` short form is a syntax error. A
   listener that pushes each element into another stream chains it: a `SELECT` over that stream
   reads the constructed triples.
