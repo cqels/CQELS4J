@@ -157,7 +157,7 @@ signed?". A verification that only walks the manifest silently tolerates the sec
 
 ## The shaded server jar
 
-The runnable shaded jar (`cqels-mcp-<version>-shaded.jar`, ~62 MB) is **not** served from the
+The runnable shaded jar (`cqels-mcp-<version>-shaded.jar`, ~51 MB) is **not** served from the
 Maven repository — it is most of a release's bytes and the repository is size-bounded.
 
 **Since `2.0.0-alpha.16` it is attached to the GitHub release**, which needs no credentials:
