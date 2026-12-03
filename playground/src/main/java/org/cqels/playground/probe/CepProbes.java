@@ -22,7 +22,7 @@ final class CepProbes {
     }
 
     /**
-     * #74, fixed in 2.0.0-alpha.22: a {@code SEQ} argument must be the subject of a triple pattern
+     * #74, fixed since 2.0.0-alpha.22: a {@code SEQ} argument must be the subject of a triple pattern
      * (CQELS-QL_SPEC.md §7), and one that is not is refused at registration. On alpha.21 it
      * registered and matched any element. Both measured forms are checked — the variable mentioned
      * nowhere else, and the variable used only as an object — each with an alert followed by an

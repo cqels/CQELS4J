@@ -9,11 +9,14 @@ import org.cqels.playground.Fleet;
 /**
  * Example 3 — sliding windows for moving trends.
  *
- * <p>A {@code [SLIDE 4s STEP 2s]} window keeps the trailing 4 seconds of battery readings, so
- * consecutive results overlap — handy for moving trends. Here: each vehicle's moving average / min /
- * max state-of-charge, useful for watching battery drain. (This alpha re-evaluates the sliding window
- * on each arriving reading rather than only at the 2-second step boundary — see the engine note in
- * {@code playground/README.md}.)
+ * <p>A {@code [SLIDE 4s STEP 2s]} window covers 4 seconds of battery readings and a new one starts
+ * every 2 seconds, so consecutive windows overlap — handy for moving trends. Here: each vehicle's
+ * moving average / min / max state-of-charge, useful for watching battery drain.
+ *
+ * <p>Since {@code 2.0.0-alpha.23} each window reports once, one row per vehicle, when event time
+ * passes its end; before, the window was re-evaluated on every arriving reading. The readings here
+ * run from 1.0 s to 7.9 s, so the windows ending at 2, 4 and 6 s close as later readings arrive, and
+ * completing the stream closes the two still open (ending at 8 and 10 s): nine rows in all.
  *
  * <p>Run: {@code mvn -q compile exec:java -Dexec.mainClass=org.cqels.playground.windows.SlidingWindowTrends}
  */
@@ -56,6 +59,10 @@ public class SlidingWindowTrends {
                 Fleet.pushObservationAt(telemetry, ev[0], ev[1], Fleet.SOC, 20 + RANDOM.nextDouble() * 70,
                         1_000 + i * 300L);
             }
+
+            // End of run: complete the stream so the windows still open at the last reading close
+            // and report (same idiom as LiveEfficiencyTicker).
+            telemetry.complete();
         }
         System.out.println("\nDone.");
     }

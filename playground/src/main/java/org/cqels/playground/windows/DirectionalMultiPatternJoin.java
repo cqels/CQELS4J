@@ -13,7 +13,7 @@ import org.eclipse.rdf4j.model.impl.SimpleValueFactory;
  * <p>alpha.7 added this path as an opt-in, behind the {@code cqels.directional.multiPatternSelect}
  * system property (read per gate evaluation): a SELECT with <em>two or more</em> stream triple
  * patterns over one {@code FUTURE}/centered window joins each closed window's final contents. On
- * 2.0.0-alpha.22 it runs with the property unset; only setting it to {@code false} refuses the shape. Here: pair a vehicle's battery state-of-charge with
+ * 2.0.0-alpha.23 it runs with the property unset; only setting it to {@code false} refuses the shape. Here: pair a vehicle's battery state-of-charge with
  * its V2G charge/discharge power <em>observed in the same forward window</em> — a V2G-readiness
  * snapshot per window.
  *
@@ -40,7 +40,7 @@ public class DirectionalMultiPatternJoin {
     private static final ValueFactory VF = SimpleValueFactory.getInstance();
 
     public static void main(String[] args) {
-        // On 2.0.0-alpha.22 the multi-pattern directional shape runs with this property unset, and
+        // On 2.0.0-alpha.23 the multi-pattern directional shape runs with this property unset, and
         // "false" refuses it at the shape guard. Setting it explicitly keeps the example working on
         // alphas where it was opt-in (from alpha.7). The flag is read per gate evaluation (never
         // cached), so setting it before registering the query is sufficient.
