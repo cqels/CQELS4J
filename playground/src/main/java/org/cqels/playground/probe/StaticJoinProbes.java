@@ -176,12 +176,13 @@ final class StaticJoinProbes {
     }
 
     /**
-     * Upstream lists it as a known issue of 2.0.0-alpha.22: a static {@code UNION} joined to a stream
+     * Fixed since 2.0.0-alpha.23; before that, an upstream known issue: a static {@code UNION} joined to a stream
      * pattern drops every row on the flat paths when the variable joining it is not projected.
      * Measured under {@code [NOW]}: {@code SELECT ?r ?city} answers nothing; the control, the same
      * query also projecting {@code ?p}, answers the one row.
      *
-     * <p>Returns {@code 0 rows} as documented, {@code 1 row} once fixed, or the count.
+     * <p>Returns {@code 1 row} when the one row is exactly {@code r1, Berlin} (the fix),
+     * {@code 0 rows} (before alpha.23), or the rows.
      */
     static String unionWithUnprojectedJoinVariable() throws Exception {
         Seeder seeded = engine -> {
@@ -201,12 +202,16 @@ final class StaticJoinProbes {
             DIVERGENCES.add("REGRESSED — the control (UNION with ?p projected) returned " + control
                     + ", not one row\n      the static UNION itself is failing; the projection verdict is meaningless");
         }
-        int n = run(seeded, shape.formatted(C, "?r ?city"), request).size();
-        return n == 0 ? "0 rows" : n == 1 ? "1 row" : n + " rows";
+        // The exact row, not a count: a row without ?city (or with another r) must not read as the fix.
+        List<Object> rows = run(seeded, shape.formatted(C, "?r ?city"), request);
+        if (rows.isEmpty()) {
+            return "0 rows";
+        }
+        return exactRows(rows, List.of(row("r", iri("r1"), "city", "Berlin"))) ? "1 row" : String.valueOf(rows);
     }
 
     /**
-     * Fixed in 2.0.0-alpha.22, outside the 162-case sweep that showed #67 fixed: on the composed
+     * Fixed since 2.0.0-alpha.22, outside the 162-case sweep that showed #67 fixed: on the composed
      * windowed route (a multi-pattern {@code STREAM} block under an accumulating window), a stream
      * solution whose join key binds a LITERAL used to drop its row on alpha.21. The identical query
      * keyed on an IRI answers — that is the control, and if it stops answering the comparison means
@@ -251,7 +256,7 @@ final class StaticJoinProbes {
     }
 
     /**
-     * #83, fixed in 2.0.0-alpha.22: on a query with a static graph pattern, a {@code FILTER} over a
+     * #83, fixed since 2.0.0-alpha.22: on a query with a static graph pattern, a {@code FILTER} over a
      * {@code BIND} target must see the target, as SPARQL 1.1 requires. On alpha.21 the
      * {@code FILTER} ran before the {@code BIND} and saw the variable unbound, so a comparison on it
      * dropped every row. Checking the dropping direction is enough: a regression of the order flips
@@ -291,7 +296,7 @@ final class StaticJoinProbes {
     }
 
     /**
-     * Fixed in 2.0.0-alpha.22: on a query over one stream, {@code FROM <g>} scopes the static lookup.
+     * Fixed since 2.0.0-alpha.22: on a query over one stream, {@code FROM <g>} scopes the static lookup.
      * On alpha.21 a static pattern matched a triple stored only in another named graph, or in the
      * default graph, exactly as if the clause were absent. (A two-stream {@code [RANGE]} join was
      * already scoped, so this check stays on one stream.) Raised in #79.
@@ -422,5 +427,53 @@ final class StaticJoinProbes {
                     s.push(element("r2", "unit", "u3", "want", "u2"));
                 });
         return exactRows(rows, List.of(row("r", iri("r2"))));
+    }
+
+    /**
+     * #86, measured on 2.0.0-alpha.23 (and the same on alpha.21 and alpha.22): a triple inside
+     * {@code FILTER NOT EXISTS} whose subject is a variable not yet bound there never matches, so
+     * the filter removes nothing. The store says {@code br1} is a breach of {@code si1}; elements
+     * name {@code si1} then {@code si2}. {@code { ?b ex:stageInstance ?si ; ex:objective ex:breach }}
+     * should remove {@code si1} and keeps it.
+     *
+     * <p>The control is the documented workaround, the same check written from the bound
+     * {@code ?si} ({@code ?si ex:violation ?b . ?b ex:objective ex:breach}): it must keep only
+     * {@code si2}, or negation itself is failing.
+     *
+     * <p>Returns {@code both rows} as documented, {@code si2 only} once fixed, or the rows.
+     */
+    static String notExistsWithUnboundSubject() throws Exception {
+        Seeder fixture = engine -> {
+            try (RepositoryConnection conn = engine.getRepository().getConnection()) {
+                for (String si : List.of("si1", "si2")) {
+                    conn.add(iri(si), iri("ofStage"), iri("escort"));
+                }
+                conn.add(iri("br1"), iri("stageInstance"), iri("si1"));
+                conn.add(iri("br1"), iri("objective"), iri("breach"));
+                conn.add(iri("si1"), iri("violation"), iri("br1"));
+            }
+        };
+        Pusher twoElements = s -> {
+            s.push(List.of(VF.createStatement(iri("t1"), iri("forInstance"), iri("si1"))), 1000L);
+            Thread.sleep(300);
+            s.push(List.of(VF.createStatement(iri("t2"), iri("forInstance"), iri("si2"))), 2000L);
+        };
+        String query = """
+            SELECT ?si FROM STREAM S [NOW]
+            WHERE { STREAM S { ?t <%1$sforInstance> ?si . } ?si <%1$sofStage> <%1$sescort> .
+                    FILTER NOT EXISTS { %2$s } }
+            """;
+        List<Object> control = run(fixture, query.formatted(C,
+                "?si <%1$sviolation> ?b . ?b <%1$sobjective> <%1$sbreach> .".formatted(C)), twoElements);
+        if (!exactRows(control, List.of(row("si", iri("si2"))))) {
+            DIVERGENCES.add("REGRESSED — the control (NOT EXISTS written from the bound ?si) reported "
+                    + control + "\n      negation itself is failing; the #86 verdict is meaningless");
+        }
+        List<Object> rows = run(fixture, query.formatted(C,
+                "?b <%1$sstageInstance> ?si ; <%1$sobjective> <%1$sbreach> .".formatted(C)), twoElements);
+        if (exactRows(rows, List.of(row("si", iri("si1")), row("si", iri("si2"))))) {
+            return "both rows";
+        }
+        return exactRows(rows, List.of(row("si", iri("si2")))) ? "si2 only" : String.valueOf(rows);
     }
 }

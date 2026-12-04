@@ -9,7 +9,7 @@ import static org.cqels.playground.probe.ProbeSupport.*;
  * <p><strong>Why this exists.</strong> `scripts/ci/version-truth-gate.sh` was written because a claim
  * in the prose can go stale without anything failing to compile. Capability claims are the same
  * hazard one category over. The examples, `playground/README.md`, `CQELS-QL_SPEC.md` §6/§9 and
- * `CDSP_MAPPING.md` all carry statements of the form "X does not work on 2.0.0-alpha.22, work around
+ * `CDSP_MAPPING.md` all carry statements of the form "X does not work on 2.0.0-alpha.23, work around
  * it like this". Every one of those becomes <em>false</em> the day the engine is fixed, and nothing
  * would notice: the workarounds keep working, so the build stays green while the documentation
  * quietly starts lying — and readers keep applying workarounds they no longer need.
@@ -55,21 +55,15 @@ public class CapabilityProbe {
         knownBug("     xsd:duration in MAX is compared as text (MAX of PT9S, PT10S is PT9S)",
                 AggregateProbes.durationMax(), "PT9S PT9S / PT10S PT9S", "PT9S PT10S / PT10S PT10S",
                 "CQELS-QL_SPEC.md §9 gap table, CDSP_MAPPING.md §4, GETTING_STARTED.md limitations table");
-        knownBug("     AVG of a group with no bound argument is null, not 0",
-                AggregateProbes.avgOfUnboundGroup(), "null", "0",
-                "CQELS-QL_SPEC.md §9 Aggregates, GETTING_STARTED.md limitations table");
-        knownBug("     an aggregate whose argument nothing binds reports no row, not COUNT 0",
-                AggregateProbes.countOfNeverBoundArgument(), "no row", "0",
-                "CQELS-QL_SPEC.md §9 Aggregates, GETTING_STARTED.md limitations table");
+        knownBug("#86 FILTER NOT EXISTS removes nothing when a triple's subject is not yet bound",
+                StaticJoinProbes.notExistsWithUnboundSubject(), "both rows", "si2 only",
+                "GETTING_STARTED.md limitations table, CQELS-QL_SPEC.md §9 FILTER NOT EXISTS / OPTIONAL entries");
         knownBug("     GROUP BY merges \"cat\"@en and \"cat\"@fr into one group",
                 AggregateProbes.groupsOverLanguageTaggedKey(), "1 group", "2 groups",
                 "CQELS-QL_SPEC.md §9 Aggregates, GETTING_STARTED.md limitations table");
         knownBug("#117 = treats \"cat\"@en and \"cat\"@fr as equal (a language tag is ignored)",
                 QueryProbes.languageTaggedEquality(), "equal", "not equal",
                 "CQELS-QL_SPEC.md §9 FILTER entry, GETTING_STARTED.md limitations table");
-        knownBug("     a static UNION drops every row when its join variable is not projected",
-                StaticJoinProbes.unionWithUnprojectedJoinVariable(), "0 rows", "1 row",
-                "CQELS-QL_SPEC.md §9 UNION entry, GETTING_STARTED.md limitations table");
         knownBug("#126 RdfMessageCodec rejects MESSAGE followed by a comment on the same line",
                 MessageProbes.codecMessageWithComment(), "rejected", "2 messages",
                 "RdfMessageLog.java (MESSAGE_WITH_COMMENT workaround and Javadoc), RDF_MESSAGES_MAPPING.md §3");
@@ -79,15 +73,9 @@ public class CapabilityProbe {
         knownBug("#126 RdfMessageCodec.writeNQuads drops a trailing empty message on re-reading",
                 MessageProbes.codecTrailingEmptyMessage(), "[1]", "[1, 0]",
                 "RdfMessageLog.java (writeNQuads workaround and Javadoc), RDF_MESSAGES_MAPPING.md §3");
-        knownBug("#133 RdfMessageCodec cannot parse an RDF 1.2 triple term under VERSION \"1.2-messages\"",
-                MessageProbes.codecTripleTerm(), "rejected", "1 triple term",
-                "RdfMessageLog.java, JsonLdMessageLog.java, RdfXmlMessageLog.java (#133 refusals), RDF_MESSAGES_MAPPING.md §3 and §6");
         knownBug("#133 the engine's Turtle parser reads << s p o >> as an RDF-star quoted triple, not an RDF 1.2 reifier",
                 MessageProbes.turtleReifiedTriple(), "quoted triple", "reifier",
                 "RdfMessageLog.java (#133 refusal of <<), RDF_MESSAGES_MAPPING.md §3 and §6");
-        knownBug("#125 GRAPH inside a STREAM block is refused at registration",
-                MessageProbes.graphInsideStream(), "refused", "registered",
-                "MessageLogReplay.java Javadoc, RDF_MESSAGES_MAPPING.md §3-§4");
         caveat("#58 reasoner cannot match the background graph",
                 ReasoningProbes.reasonerSeesBackgroundGraph(),
                 "SkosConceptRollup.java, CDSP_MAPPING.md §5, GETTING_STARTED.md limitations table");
@@ -110,19 +98,29 @@ public class CapabilityProbe {
                 StaticJoinProbes.reverseEdgeGuardAdmits());
         capability("#67 [NOW] static pattern does not admit a missing stream conjunct (fixed)",
                 StaticJoinProbes.nowStaticPatternEnforcesConjunction());
-        capability("#82 FILTER compares xsd:duration by value (fixed in alpha.22)",
+        capability("#82 FILTER compares xsd:duration by value (fixed since alpha.22)",
                 QueryProbes.durationFilterIsByValue());
-        capability("     a literal join key answers on the composed route (fixed in alpha.22)",
+        capability("     a literal join key answers on the composed route (fixed since alpha.22)",
                 StaticJoinProbes.literalJoinKeyAdmits());
-        capability("#83 a FILTER sees a BIND target beside a static pattern (fixed in alpha.22)",
+        capability("#83 a FILTER sees a BIND target beside a static pattern (fixed since alpha.22)",
                 StaticJoinProbes.filterSeesBindTargetBesideStaticPattern());
-        capability("#85 a FILTER sees an OPTIONAL variable on a stream-only query (fixed in alpha.22)",
+        capability("#85 a FILTER sees an OPTIONAL variable on a stream-only query (fixed since alpha.22)",
                 QueryProbes.filterSeesOptionalVariableOnStreamOnlyQuery());
-        capability("#74 a CEP SEQ variable that is never a subject is refused (fixed in alpha.22)",
+        capability("#74 a CEP SEQ variable that is never a subject is refused (fixed since alpha.22)",
                 CepProbes.seqVariableMustBeASubject());
-        capability("     FROM <graph> scopes a static lookup on a one-stream query (fixed in alpha.22)",
+        capability("     FROM <graph> scopes a static lookup on a one-stream query (fixed since alpha.22)",
                 StaticJoinProbes.fromGraphScopesStaticLookup());
-        capability("     REPLACE() is evaluated (fixed in alpha.22)", QueryProbes.replaceEvaluates());
+        capability("     REPLACE() is evaluated (fixed since alpha.22)", QueryProbes.replaceEvaluates());
+        capability("     AVG of a group with no bound argument is 0 (fixed since alpha.23)",
+                "0".equals(AggregateProbes.avgOfUnboundGroup()));
+        capability("     an aggregate whose argument nothing binds reports COUNT 0 (fixed since alpha.23)",
+                "0".equals(AggregateProbes.countOfNeverBoundArgument()));
+        capability("     a static UNION answers when its join variable is not projected (fixed since alpha.23)",
+                "1 row".equals(StaticJoinProbes.unionWithUnprojectedJoinVariable()));
+        capability("#133 RdfMessageCodec writes and reads an RDF 1.2 triple term in N-Quads (fixed since alpha.23)",
+                MessageProbes.codecTripleTermRoundTrips() && "1 triple term".equals(MessageProbes.codecTripleTerm()));
+        capability("#125 GRAPH inside a STREAM block reads a pushed quad's graph name (fixed since alpha.23)",
+                MessageProbes.graphInsideStreamReadsGraphName());
         capability("stream-static enrichment binds static variables", StaticJoinProbes.staticEnrichmentBinds());
         capability("FILTER/BIND builtins: ABS, CONCAT, IRI, SUBSTR, IF", QueryProbes.builtinsWork());
         capability("atomic multi-statement element joins in a query", QueryProbes.atomicElementJoins());

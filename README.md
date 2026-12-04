@@ -5,7 +5,7 @@ continuous querying and reasoning over high-throughput RDF / graph streams. This
 the next generation of the [CQELS engine prototyped in 2013](https://github.com/cqels/CQELS-1.x),
 rebuilt for edge-to-cloud deployments — code name **COSMO**.
 
-> **Latest release:** [`2.0.0-alpha.22`](https://github.com/cqels/CQELS4J/releases/tag/v2.0.0-alpha.22) · **License:** MIT · **Requires:** JDK 17+
+> **Latest release:** [`2.0.0-alpha.23`](https://github.com/cqels/CQELS4J/releases/tag/v2.0.0-alpha.23) · **License:** MIT · **Requires:** JDK 17+
 >
 > **New here? → [GETTING_STARTED.md](GETTING_STARTED.md)** &nbsp;·&nbsp; **Runnable demos → [playground/](playground/)**
 
@@ -101,7 +101,7 @@ try (CQELSEngine engine = CQELSEngine.builder().withMemoryStore().build()) {
   <dependency>
     <groupId>org.cqels</groupId>
     <artifactId>cqels-engine</artifactId>
-    <version>2.0.0-alpha.22</version>
+    <version>2.0.0-alpha.23</version>
   </dependency>
 </dependencies>
 ```
@@ -286,11 +286,13 @@ worked example is
 [RDF_MESSAGES_MAPPING.md](RDF_MESSAGES_MAPPING.md) maps the RSP Community Group's
 [RDF Messages](https://w3c-cg.github.io/rsp/spec/messages) draft onto CQELS: one message is one
 atomic stream element, the window decides whether messages are read alone or together, and the
-engine's N-Quads codec covers that log format. It records the measured gaps:
-[#125](https://github.com/cqels/CQELS4J/issues/125),
-[#126](https://github.com/cqels/CQELS4J/issues/126),
-[#133](https://github.com/cqels/CQELS4J/issues/133) and
-[#45](https://github.com/cqels/CQELS4J/issues/45).
+engine's N-Quads codec covers that log format. It records the measured gaps
+([#126](https://github.com/cqels/CQELS4J/issues/126), and
+[#133](https://github.com/cqels/CQELS4J/issues/133) outside N-Quads) and what closed since
+`2.0.0-alpha.23`: `GRAPH` inside a `STREAM` block reads a message's named graphs
+([#125](https://github.com/cqels/CQELS4J/issues/125)), a continuous `CONSTRUCT` emits one message
+per solution with a non-empty template ([#45](https://github.com/cqels/CQELS4J/issues/45)), and the codec carries RDF 1.2
+triple terms.
 
 It also describes what this repository adds:
 - readers and writers for every log format the draft defines: Turtle, TriG, NDJSON-LD, YAML-LD

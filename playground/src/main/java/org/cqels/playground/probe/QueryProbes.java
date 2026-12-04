@@ -225,7 +225,7 @@ final class QueryProbes {
     }
 
     /**
-     * #82, fixed in 2.0.0-alpha.22: a {@code FILTER} compares {@code xsd:duration} values by value.
+     * #82, fixed since 2.0.0-alpha.22: a {@code FILTER} compares {@code xsd:duration} values by value.
      * Through alpha.21 every result was consistent with comparing the literals' text:
      *
      * <pre>
@@ -262,7 +262,7 @@ final class QueryProbes {
     }
 
     /**
-     * Measured on 2.0.0-alpha.22 (and the same on alpha.21): {@code =} compares a language-tagged
+     * Measured on 2.0.0-alpha.23 (and the same on alpha.21 and alpha.22): {@code =} compares a language-tagged
      * literal by its label, so {@code "cat"@en = "cat"@fr} holds and {@code !=} does not. In SPARQL
      * 1.1 the two are distinct terms, so {@code =} must not hold; RDF4J's own evaluator, the
      * reference used here, answers {@code =} false and {@code !=} true.
@@ -314,7 +314,7 @@ final class QueryProbes {
     }
 
     /**
-     * #85, fixed in 2.0.0-alpha.22: on a stream-only query, a {@code FILTER} over a variable an
+     * #85, fixed since 2.0.0-alpha.22: on a stream-only query, a {@code FILTER} over a variable an
      * {@code OPTIONAL} binds must run after the {@code OPTIONAL}. On alpha.20 and alpha.21 it ran
      * first and saw the variable unbound: {@code FILTER(BOUND(?l))} dropped a row whose {@code ?l}
      * the {@code OPTIONAL} binds, and {@code FILTER(!BOUND(?l))} admitted it, carrying the bound

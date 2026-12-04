@@ -35,9 +35,10 @@ final class AggregateProbes {
      *
      * <p>Deliberately stated as one measured shape rather than a rule. Neighbouring shapes differ in
      * <em>which elements are aggregated</em>, not merely in when results appear, and the boundary
-     * between them is not derivable from pattern and aggregate counts: adding {@code HAVING}, a
-     * static join or {@code OPTIONAL} switches this same query to a rolling window, while
-     * {@code FILTER} and {@code GROUP BY} do not. {@code CQELS-QL_SPEC.md} §9 carries the measured
+     * between them is not derivable from pattern and aggregate counts: adding a static join
+     * switches this same query to a rolling window, while {@code FILTER}, {@code GROUP BY} and,
+     * since 2.0.0-alpha.23, {@code HAVING} and {@code OPTIONAL} do not (before alpha.23 those two
+     * made it rolling too). {@code CQELS-QL_SPEC.md} §9 carries the measured
      * table; this check pins one row of it.
      *
      * <p>Two earlier versions of this check were wrong, which is why it looks the way it does:
@@ -88,7 +89,7 @@ final class AggregateProbes {
     }
 
     /**
-     * Upstream lists it as a known issue of 2.0.0-alpha.22: {@code ORDER BY}, {@code MIN} and
+     * Still measured on 2.0.0-alpha.23; upstream listed it as a known issue since 2.0.0-alpha.22: {@code ORDER BY}, {@code MIN} and
      * {@code MAX} still compare durations as text, although a {@code FILTER} now compares them by
      * value. Measured: {@code MAX} over {@code PT9S} then {@code PT10S} under {@code [TRIPLES 3]}
      * reports {@code PT9S}.
@@ -138,7 +139,7 @@ final class AggregateProbes {
     }
 
     /**
-     * Upstream lists it as a known issue of 2.0.0-alpha.22: {@code AVG} of a group in which no row
+     * Fixed since 2.0.0-alpha.23; before that, an upstream known issue: {@code AVG} of a group in which no row
      * binds the argument is null, where SPARQL 1.1 defines {@code Avg} of an empty multiset as 0.
      * Measured: one element whose {@code OPTIONAL} finds no label in the store, grouped by subject under
      * {@code [TRIPLES 2]}, reports {@code a=null}.
@@ -146,8 +147,8 @@ final class AggregateProbes {
      * <p>The control stores the label, so the {@code OPTIONAL} binds the argument: {@code AVG} must
      * then report the label's value, or the aggregate route itself is failing.
      *
-     * <p>Returns the last {@code ?a} for the unbound group: {@code null} as documented, {@code 0}
-     * once fixed, {@code no row} if nothing was reported.
+     * <p>Returns the last {@code ?a} for the unbound group: {@code 0} (the fix), {@code null}
+     * (before alpha.23), {@code no row} if nothing was reported.
      */
     static String avgOfUnboundGroup() throws Exception {
         String query = """
@@ -181,7 +182,7 @@ final class AggregateProbes {
     }
 
     /**
-     * Upstream lists it as a known issue of 2.0.0-alpha.22: on the windowed hash join a solution whose
+     * Fixed since 2.0.0-alpha.23; before that, an upstream known issue: on the windowed hash join a solution whose
      * projection is empty is dropped before aggregation, so an aggregate whose argument no solution
      * binds reports no row instead of {@code COUNT} 0. Measured: {@code COUNT(?missing)}, with
      * {@code ?missing} in no pattern, over one matching element under {@code [TRIPLES 3]} reports
@@ -190,7 +191,7 @@ final class AggregateProbes {
      * <p>The control is {@code COUNT(*)} over the same element: it must report 1, or the aggregate
      * route itself is failing.
      *
-     * <p>Returns {@code no row} as documented, {@code 0} once fixed, or what was reported.
+     * <p>Returns {@code 0} (the fix), {@code no row} (before alpha.23), or what was reported.
      */
     static String countOfNeverBoundArgument() throws Exception {
         Pusher one = s -> s.push(VF.createStatement(VF.createIRI(C + "o1"), VF.createIRI(C + "v"),
@@ -212,7 +213,7 @@ final class AggregateProbes {
     }
 
     /**
-     * Upstream lists it as a known issue of 2.0.0-alpha.22: a {@code GROUP BY} key holds a literal's
+     * Still measured on 2.0.0-alpha.23; upstream listed it as a known issue since 2.0.0-alpha.22: a {@code GROUP BY} key holds a literal's
      * label without its language tag or datatype. Measured: {@code "cat"@en} then {@code "cat"@fr}
      * under {@code [TRIPLES 3]}, grouped by the literal, end in one group of 2.
      *

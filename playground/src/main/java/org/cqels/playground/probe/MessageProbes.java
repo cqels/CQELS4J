@@ -104,21 +104,31 @@ final class MessageProbes {
         }
     }
 
-    /** #125: "refused" when GRAPH inside STREAM fails to register for that reason, else "registered". */
-    static String graphInsideStream() throws Exception {
-        try (CQELSEngine engine = CQELSEngine.builder().id("probe-" + System.nanoTime()).withMemoryStore().build()) {
-            engine.createStream("S");
-            try {
-                engine.registerCqelsQuery(withRegister("""
-                        SELECT ?g ?o FROM STREAM S [NOW]
-                        WHERE { STREAM S { GRAPH ?g { ?s <%sp> ?o } } }
-                        """.formatted(C)), r -> { });
-                return "registered";
-            } catch (Exception e) {
-                String m = String.valueOf(e.getMessage());
-                return m.contains("GRAPH") ? "refused" : "refused for another reason: " + m;
-            }
-        }
+    /**
+     * #125, fixed since 2.0.0-alpha.23: {@code GRAPH ?g} inside a {@code STREAM} block reads the
+     * graph name of a pushed quad. One element holds the quad {@code (s, p, "1", g)} and the triple
+     * {@code (s, p, "2")} in the default graph; exactly one row must come back, {@code g} with
+     * {@code "1"}. Before alpha.23 the query was refused at registration.
+     */
+    static boolean graphInsideStreamReadsGraphName() throws Exception {
+        List<Object> rows = run(null, """
+                SELECT ?g ?o FROM STREAM S [NOW]
+                WHERE { STREAM S { GRAPH ?g { ?s <%sp> ?o } } }
+                """.formatted(C), s -> s.push(List.of(
+                        VF.createStatement(iri("s"), iri("p"), VF.createLiteral("1"), iri("g")),
+                        VF.createStatement(iri("s"), iri("p"), VF.createLiteral("2"))), 1000L));
+        return exactRows(rows, List.of(row("g", iri("g"), "o", "1")));
+    }
+
+    /**
+     * #133, fixed since 2.0.0-alpha.23 for N-Quads: the engine's codec writes a triple-term object
+     * as {@code <<( s p o )>>} and reads it back as the same statement.
+     */
+    static boolean codecTripleTermRoundTrips() {
+        Statement st = VF.createStatement(iri("s"), iri("p"),
+                VF.createTriple(iri("a"), iri("b"), iri("c")));
+        String written = RdfMessageCodec.writeNQuads(List.of(List.of(st)));
+        return written.contains("<<(") && RdfMessageCodec.parseNQuads(written).equals(List.of(List.of(st)));
     }
 
     /**

@@ -29,7 +29,9 @@ vehicle-to-grid (V2G) scenario.
 > row or aggregate **printed multiple times** as a reading streams in, and counts climb while the
 > window fills. That repetition is the engine working, not a
 > bug; the **latest / distinct values** are the answer. The demos print every emission so the dynamics
-> are visible. Since `2.0.0-alpha.22`, a windowed join of several patterns over one stream can
+> are visible. Since `2.0.0-alpha.23`, a `[SLIDE d STEP s]` aggregate is the exception: it reports
+> once per closed window, not per arrival (`SlidingWindowTrends`, `LiveEfficiencyTicker`).
+> Since `2.0.0-alpha.22`, a windowed join of several patterns over one stream can
 > report only its new rows with `SELECT Istream(?a ?b)`
 > ([spec §8](../CQELS-QL_SPEC.md#8-stream-output-operators-rsp-ql)).
 
@@ -155,10 +157,10 @@ matching package, and list it in the table + the `Build & run` block above.
 | Class | CQELS feature | Scenario |
 |-------|---------------|----------|
 | [`WindowedAggregation`](src/main/java/org/cqels/playground/windows/WindowedAggregation.java) | `[RANGE 3s]` rolling + `GROUP BY` | Per-vehicle average / peak speed and sample count over the last 3 seconds; every arrival re-emits the current per-vehicle rows. |
-| [`SlidingWindowTrends`](src/main/java/org/cqels/playground/windows/SlidingWindowTrends.java) | `[SLIDE 4s STEP 2s]` + `GROUP BY` | Per-vehicle moving state-of-charge (battery-drain) trend — average / min / max re-emitted every 2s. |
+| [`SlidingWindowTrends`](src/main/java/org/cqels/playground/windows/SlidingWindowTrends.java) | `[SLIDE 4s STEP 2s]` + `GROUP BY` | Per-vehicle moving state-of-charge (battery-drain) trend — average / min / max, one row per vehicle as each 2-second step closes a window. |
 | [`CountWindow`](src/main/java/org/cqels/playground/windows/CountWindow.java) | `[TRIPLES 30]` count-based window | Observations per vehicle over the most recent stream triples (the last N readings, not seconds). |
 | [`DirectionalWindow`](src/main/java/org/cqels/playground/windows/DirectionalWindow.java) | `[FUTURE 2s EMIT EARLY_AND_FINAL]` (LARS) | Forward-looking charge-reading counts per vehicle during a V2G charging burst (running + final rows). |
-| [`DirectionalMultiPatternJoin`](src/main/java/org/cqels/playground/windows/DirectionalMultiPatternJoin.java) | `[FUTURE 2s]` + 2-pattern star join (since alpha.7; opt-in at first, runs without the property on alpha.22) | V2G readiness: join each vehicle's SoC and charge-power readings observed inside the same forward window — with `cqels.directional.multiPatternSelect=true` set in `main()` for older alphas (alpha.22 runs it unset); rows surface per closed window. |
+| [`DirectionalMultiPatternJoin`](src/main/java/org/cqels/playground/windows/DirectionalMultiPatternJoin.java) | `[FUTURE 2s]` + 2-pattern star join (since alpha.7; opt-in at first, runs without the property since alpha.22) | V2G readiness: join each vehicle's SoC and charge-power readings observed inside the same forward window — with `cqels.directional.multiPatternSelect=true` set in `main()` for older alphas (since alpha.22 it runs unset); rows surface per closed window. |
 | [`CollisionWarningReview`](src/main/java/org/cqels/playground/windows/CollisionWarningReview.java) | Combined past-and-future window `[PAST 2s FUTURE 1s STEP 1s]` with `SEQ` and a trailing `NOT`; `[NOW]` beside it | Forward-collision warnings on time to collision (TTC < 2 s). The live warning fires at once under `[NOW]`; a review over the combined window then judges each warning with context from both sides: did the vehicle close in gradually before it, and did the driver brake after it (with the reaction time)? "No brake" is only decided once the window's future second has passed. Anchors sit on a fixed 1 s grid and each window is `(anchor-2s, anchor+1s]`, so each warning appears in three windows; the demo judges it in the one where it falls in the second up to the anchor. |
 | [`GroupConcatSummary`](src/main/java/org/cqels/playground/windows/GroupConcatSummary.java) | `GROUP_CONCAT(…; SEPARATOR=…)` | Per-vehicle observation count + the list of observed VSS signals per 3-second window. |
 
@@ -212,7 +214,7 @@ with a couple added to give the rollup a hierarchy.
 | [`S2dmInstanceZones`](src/main/java/org/cqels/playground/s2dm/S2dmInstanceZones.java) | `FILTER` over instance-tag bindings + `GROUP BY` on a compound (row × side) key | S2DM **instance tags**: one `Door.isOpen` concept tagged with an `InCabinZone` (row × side) replaces VSS's exploded `…Row1.DriverSide.IsOpen` paths — "any door, any zone" binds row/side as data, a rear-passenger-side interlock filters on the tag, and a dashboard counts door-open *events* per vehicle and zone (current state would need the latest reading per zone, which this release cannot express). A third row changes the data, not the query. |
 | [`SkosConceptRollup`](src/main/java/org/cqels/playground/s2dm/SkosConceptRollup.java) | Custom RETE rules (`cqels-reasoning-rete`) over `skos:broader` | Rolling observations up the concept hierarchy: `Seat`/`Door` readings answer a query that asks only about `Cabin`, and one two hops up that asks only about `Vehicle`; `Powertrain` — narrower than `Vehicle` but not than `Cabin` — answers the vehicle query and correctly stays out of the cabin one. SKOS carries no RDFS entailment, so the lift is stated as an explicit rule rather than inherited from `rdfs:subClassOf`. |
 
-> These are written against the **published** `2.0.0-alpha.22` surface. Five engine limitations
+> These are written against the **published** `2.0.0-alpha.23` surface. Five engine limitations
 > came up while building an earlier version of these demos, each filed with a minimal reproducer:
 > [#54](https://github.com/cqels/CQELS4J/issues/54) (static patterns do not eliminate),
 > [#55](https://github.com/cqels/CQELS4J/issues/55) (prefixed names in `FILTER`),
@@ -289,7 +291,7 @@ what the supplement and `units.ttl` add.
 > ```
 >
 > No demo ships here yet — the reason is scope, not reachability. The block above was compiled and
-> run verbatim against `2.0.0-alpha.22` (inside a `main`, with the obvious imports) and prints
+> run verbatim against `2.0.0-alpha.23` (inside a `main`, with the obvious imports) and prints
 > `convoy(...)` atoms: it registers through the facade and the solver derives. Note the rule shape — a program written over `obs(...)` registers and
 > returns result objects but derives nothing, because the mapper only ever emits `rdf/3`.
 

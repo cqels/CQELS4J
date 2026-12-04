@@ -40,10 +40,10 @@ import java.util.Comparator;
  * long-term facts in the {@code cqels://memory/longterm} named graph, and {@code recall_memory}
  * pattern recall reads exactly the long-term + user graphs. Seeding into that same graph makes
  * the fleet world visible to both the one-shot {@code query} (SPARQL) tool and
- * {@code recall_memory} pattern recall, exactly as if a client had stored it. One boundary:
- * {@code recall_memory}'s <em>text/vector</em> search only indexes facts that arrive through
- * {@code store_memory} at runtime, so seeded facts are found by SPARQL and pattern recall, not
- * by free-text search.
+ * {@code recall_memory} pattern recall, exactly as if a client had stored it. Since
+ * {@code 2.0.0-alpha.23} free-text recall finds them too: at start the server rebuilds its text
+ * index from the long-term and user graphs (measured: 43 statements indexed, and
+ * {@code recall_memory {"text":"Route"}} returns the seeded route facts).
  *
  * <p><strong>stdout is reserved for the JSON-RPC protocol.</strong> All logging goes to stderr
  * (slf4j-simple's default); this class never writes to stdout.
