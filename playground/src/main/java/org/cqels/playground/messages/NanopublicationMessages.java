@@ -30,16 +30,20 @@ import org.eclipse.rdf4j.rio.RDFFormat;
  * three, the assertion, its provenance and its publication info. The log,
  * {@code src/main/resources/messages/battery-nanopubs.trig}, is a TriG message log: a message
  * describing the stream, then four nanopublications assessing the battery state of health of
- * three buses. Every provenance graph also holds the uncorrected figure the battery management
- * system reported, with the same predicate and the same bus as the assertion.
+ * three buses. Every provenance graph also holds a second figure for the same bus, with the same
+ * predicate as the assertion: the battery management system's uncorrected reading, as the log's
+ * comments say. That triple is a deliberate trap for a query that ignores graphs; a real
+ * nanopublication's provenance describes how the assertion came about rather than restating a
+ * domain fact.
  *
  * <p>What the demo shows, in order:
  * <ol>
  *   <li><em>Reading the log.</em> {@link RdfMessageLog} splits it into five messages and parses
  *       each on its own; every quad keeps its graph name. The prefix {@code this:} is redefined in
  *       each message, so each nanopublication's graphs have names of their own.</li>
- *   <li><em>Without {@code GRAPH}.</em> A pattern outside {@code GRAPH} matches a statement in any
- *       graph of the message. {@code LowAnyGraph} asks for a state of health below 0.80 and gets
+ *   <li><em>Without {@code GRAPH}.</em> On this engine a pattern outside {@code GRAPH} matches a
+ *       statement in any graph of the message, where SPARQL would match the default graph only
+ *       ({@code CQELS-QL_SPEC.md} §4). {@code LowAnyGraph} asks for a state of health below 0.80 and gets
  *       three rows: two assertions, and bus 23's uncorrected 0.79 from a provenance graph, whose
  *       assertion says 0.84.</li>
  *   <li><em>With {@code GRAPH}.</em> {@code Assessment} follows the head: {@code GRAPH ?head}
@@ -50,7 +54,9 @@ import org.eclipse.rdf4j.rio.RDFFormat;
  *       registered with {@code CQELSEngine.registerConstructQuery}, over the same {@code GRAPH}
  *       pattern with {@code FILTER(?soh < 0.80)}. The engine hands the listener one
  *       {@link GraphStreamElement}, an RDF Message, per solution, stamped with the event time of
- *       the message it came from: two, for bus 40 and bus 17, and none for bus 23. They are
+ *       the arrival that was evaluated, which under {@code [TRIPLES 1]} is the message the solution
+ *       came from (under a wider window a solution from an earlier message is stamped with the
+ *       later arrival's time): two, for bus 40 and bus 17, and none for bus 23. They are
  *       written as a new Turtle message log and read back.</li>
  * </ol>
  *
@@ -176,8 +182,10 @@ public class NanopublicationMessages {
                         .forEach(st -> checked.add(brief(st.getSubject())));
             }
         }
+        List<String> onlyWithoutGraph = new ArrayList<>(lowAnyGraph);
+        onlyWithoutGraph.removeAll(checked);
         System.out.println("\nbelow 0.80 in any graph: " + lowAnyGraph + "; asserted below 0.80: " + checked);
-        System.out.println("the difference is a figure from a provenance graph, not an assertion");
+        System.out.println("flagged only without GRAPH: " + onlyWithoutGraph);
 
         // 5 — the constructed messages as an RDF Message Log
         List<List<Statement>> out = new ArrayList<>();
@@ -186,10 +194,18 @@ public class NanopublicationMessages {
                 out.add(element.getStatements());
             }
         }
+        // ex: for the fleet, and one prefix per nanopublication the checks name (soh-2: and so on)
         Map<String, String> ns = new LinkedHashMap<>();
         ns.put("ex", BASE);
-        ns.put("soh-2", BASE + "np/soh-2#");
-        ns.put("soh-4", BASE + "np/soh-4#");
+        for (List<Statement> message : out) {
+            for (Statement st : message) {
+                String s = st.getSubject().stringValue();
+                if (s.startsWith(BASE + "np/") && s.contains("#")) {
+                    String nanopub = s.substring(0, s.indexOf('#') + 1);
+                    ns.putIfAbsent(nanopub.substring((BASE + "np/").length(), nanopub.length() - 1), nanopub);
+                }
+            }
+        }
         String written = RdfMessageLog.writeTurtle(out, ns);
         System.out.println("\n--- the battery checks as an RDF Message Log (Turtle) ---");
         System.out.print(written);

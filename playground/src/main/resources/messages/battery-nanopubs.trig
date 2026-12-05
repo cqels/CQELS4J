@@ -10,6 +10,8 @@ VERSION "1.2-messages"
 #    (§2.1.3), so the graph names differ from message to message;
 #  - every provenance graph also holds the battery management system's uncorrected figure, with
 #    the same predicate and the same bus as the assertion. Only the graph tells the two apart.
+#    This triple is a trap for a query that ignores graphs, not how a nanopublication records
+#    such a figure: a real provenance graph describes how the assertion came about.
 PREFIX ex:   <https://example.org/fleet/>
 PREFIX np:   <http://www.nanopub.org/nschema#>
 PREFIX prov: <http://www.w3.org/ns/prov#>

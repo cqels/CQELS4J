@@ -340,15 +340,16 @@ use case) assessing the battery state of health of three buses. Each nanopublica
 message of four named graphs: a head naming the other three, the assertion, its provenance and its
 publication info. The prefix `this:` is redefined in each message, so each has graph names of its
 own. Every provenance graph also holds the uncorrected figure the battery management system
-reported, with the same predicate and the same bus as the assertion. Event time is each
+reported, with the same predicate and the same bus as the assertion: a deliberate trap for a query
+that ignores graphs, not how a nanopublication's provenance records such a figure. Event time is each
 nanopublication's `dct:created`; every query runs over `[TRIPLES 1]`.
 
 | Step | Measured |
 |---|---|
 | Read the log | 5 messages, sizes `[1, 8, 8, 8, 8]`; the first has only the default graph, each other four named graphs |
-| `LowAnyGraph`: `?bus ex:batteryStateOfHealth ?soh` with no `GRAPH`, `FILTER(?soh < 0.80)` | 3 rows, bus 40 (0.78), bus 23 (0.79) and bus 17 (0.76). Bus 23's 0.79 is from a provenance graph; its assertion says 0.84 |
+| `LowAnyGraph`: `?bus ex:batteryStateOfHealth ?soh` with no `GRAPH`, `FILTER(?soh < 0.80)` | 3 rows, bus 40 (0.78), bus 23 (0.79) and bus 17 (0.76): on this engine a pattern outside `GRAPH` matches every graph of the element, where SPARQL would match the default graph only (CQELS-QL_SPEC.md §4). Bus 23's 0.79 is from a provenance graph; its assertion says 0.84 |
 | `Assessment`: `GRAPH ?head` binds the assertion and provenance graph names, `GRAPH ?assertion` the value, `GRAPH ?provenance` who asserted it | 4 rows, one per nanopublication, with the asserted value only |
-| `BatteryCheck`: a continuous `CONSTRUCT` over the same pattern with `FILTER(?soh < 0.80)` | 2 messages of 3 statements, for bus 40 and bus 17, each with the event time of the nanopublication it came from; none for bus 23 |
+| `BatteryCheck`: a continuous `CONSTRUCT` over the same pattern with `FILTER(?soh < 0.80)` | 2 messages of 3 statements, for bus 40 and bus 17, each with the event time of the arrival evaluated, which under `[TRIPLES 1]` is the nanopublication it came from; none for bus 23 |
 | The constructed messages written as a new Turtle log | read back as `[3, 3]`, the same statements |
 
 The second and fourth rows are the case for reading a message as a dataset: without `GRAPH`, a
@@ -389,6 +390,7 @@ codec writes a triple-term object as `<<( … )>>` and reads it back (#133).
 
 As capabilities the demos rely on, the probe also checks that the codec keeps empty messages,
 scopes blank nodes per message and keeps a quad's graph name, and that a continuous `CONSTRUCT`
-over `GRAPH` blocks joined on a graph name emits one message per solution, with the event time of
-the element it came from. The test classes in §4.6 run in the
+over `GRAPH` blocks joined on a graph name emits one message per solution, stamped with the
+event time of the arrival evaluated (under `[TRIPLES 1]`, the element the solution came from; under
+a wider window, a solution from an earlier element carries the later arrival's time). The test classes in §4.6 run in the
 same CI job.

@@ -25,7 +25,7 @@ push message 5 (8 statements) at 2026-12-01T08:15:00Z
   [battery check] a message of 3 statements at 2026-12-01T08:15:00Z
 
 below 0.80 in any graph: [bus-40, bus-23, bus-17]; asserted below 0.80: [bus-40, bus-17]
-the difference is a figure from a provenance graph, not an assertion
+flagged only without GRAPH: [bus-23]
 
 --- the battery checks as an RDF Message Log (Turtle) ---
 VERSION "1.2-messages"
