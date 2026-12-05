@@ -111,8 +111,8 @@ public class NanopublicationMessages {
         }
 
         List<GraphStreamElement> checks = Collections.synchronizedList(new ArrayList<>());
-        // what each query flagged, as "bus in message n": results arrive within push, so the
-        // message being pushed is the one the result came from
+        // what each query flagged, as "bus soh in message n" (see flag): results arrive within
+        // push, so the message being pushed is the one the result came from
         AtomicInteger current = new AtomicInteger();
         List<String> lowAnyGraph = Collections.synchronizedList(new ArrayList<>());
         List<String> asserted = Collections.synchronizedList(new ArrayList<>());
@@ -134,7 +134,7 @@ public class NanopublicationMessages {
                       FILTER(?soh < 0.80)
                     }
                     """, row -> {
-                        lowAnyGraph.add(brief(row.get("bus")) + " in message " + current.get());
+                        lowAnyGraph.add(flag(row.get("bus"), row.get("soh"), current.get()));
                         System.out.println("  [low, any graph] " + brief(row));
                     });
 
@@ -163,9 +163,17 @@ public class NanopublicationMessages {
                     }
                     """, element -> {
                         checks.add(element);
-                        element.getStatements().stream()
-                                .filter(st -> st.getPredicate().getLocalName().equals("needsBatteryCheck"))
-                                .forEach(st -> asserted.add(brief(st.getSubject()) + " in message " + current.get()));
+                        // one solution per message: its bus and its asserted value
+                        Object bus = null;
+                        Object soh = null;
+                        for (Statement st : element.getStatements()) {
+                            switch (st.getPredicate().getLocalName()) {
+                                case "needsBatteryCheck" -> bus = st.getSubject();
+                                case "stateOfHealth" -> soh = st.getObject();
+                                default -> { }
+                            }
+                        }
+                        asserted.add(flag(bus, soh, current.get()));
                         System.out.println("  [battery check] a message of " + element.getStatements().size()
                                 + " statements at " + Instant.ofEpochMilli(element.getTimestamp()));
                     });
@@ -184,8 +192,12 @@ public class NanopublicationMessages {
             }
         }
 
+        // a multiset difference: each asserted flag cancels one equal flag, so a provenance figure
+        // equal to its assertion still shows
         List<String> onlyWithoutGraph = new ArrayList<>(lowAnyGraph);
-        onlyWithoutGraph.removeAll(asserted);
+        for (String a : asserted) {
+            onlyWithoutGraph.remove(a);
+        }
         System.out.println("\nbelow 0.80 in any graph: " + lowAnyGraph);
         System.out.println("asserted below 0.80:     " + asserted);
         System.out.println("flagged only without GRAPH: " + onlyWithoutGraph);
@@ -225,6 +237,12 @@ public class NanopublicationMessages {
                 .filter(st -> st.getPredicate().stringValue().equals(CREATED))
                 .map(st -> ((Literal) st.getObject()).calendarValue().toGregorianCalendar().getTimeInMillis())
                 .findFirst();
+    }
+
+    /** One flag: the bus, the value as a decimal (0.80 and 0.8 alike), and the message it came from. */
+    static String flag(Object bus, Object soh, int message) {
+        return brief(bus) + " " + new java.math.BigDecimal(brief(soh)).stripTrailingZeros().toPlainString()
+                + " in message " + message;
     }
 
     static String brief(Object value) {
