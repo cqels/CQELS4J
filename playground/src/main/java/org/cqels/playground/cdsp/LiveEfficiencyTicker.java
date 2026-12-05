@@ -84,8 +84,7 @@ public class LiveEfficiencyTicker {
      */
     private static void pushReading(DataStream stream, String vehicle, int tick,
                                     double powerW, double speed, long t) {
-        String reading = Fleet.EX + "reading/" + vehicle.substring(vehicle.lastIndexOf('/') + 1)
-                + "-" + tick;
+        String reading = Fleet.EX + "reading/" + Fleet.shortId(vehicle) + "-" + tick;
         Fleet.pushTripleAt(stream, reading, Fleet.VSS + "Vehicle", vehicle, t);
         Fleet.pushAt(stream, reading, Fleet.CHARGE_POWER, powerW, t);
         Fleet.pushAt(stream, reading, Fleet.SPEED, speed, t);

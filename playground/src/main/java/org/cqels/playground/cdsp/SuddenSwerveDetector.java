@@ -95,7 +95,7 @@ public class SuddenSwerveDetector {
         Fleet.pushAt(telemetry, reading, Fleet.STEERING, steeringDeg, t);
         Fleet.pushAt(telemetry, reading, Fleet.LATITUDE, 48.14 + seq * 1e-4, t);
         Fleet.pushAt(telemetry, reading, Fleet.LONGITUDE, 11.58 + seq * 1e-4, t);
-        System.out.println("push: " + vehicle.substring(vehicle.lastIndexOf('/') + 1)
+        System.out.println("push: " + Fleet.shortId(vehicle)
                 + " speed=" + speedKmh + " angle=" + steeringDeg);
     }
 }
