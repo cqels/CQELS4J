@@ -14,6 +14,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -21,8 +22,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * A store kept across runs and seeded before cqels/CQELS4J#145 holds the highway's old area,
- * which lies outside CRS84; re-seeding must leave only the corrected area, and nothing else
- * that is in the store.
+ * which lies outside CRS84; re-seeding must swap that one fact for the corrected area and keep
+ * everything else in the store.
  */
 class FleetSeedTest {
 
@@ -33,6 +34,11 @@ class FleetSeedTest {
     private static final IRI WKT = VF.createIRI("http://www.opengis.net/ont/geosparql#wktLiteral");
     private static final IRI GRAPH = VF.createIRI(FleetSeed.LONGTERM_GRAPH);
     private static final String NEW_AREA = "POLYGON((30 0, 90 0, 90 2, 30 2, 30 0))";
+    /** What seeds wrote before #145, spelled out here so a change to the production constant fails. */
+    private static final String OLD_SEED_AREA = "POLYGON((100 100, 200 100, 200 200, 100 200, 100 100))";
+    /** Another area on the highway that no seed wrote; removing by subject and predicate would lose it. */
+    private static final String OTHER_HIGHWAY_AREA = "POLYGON((30 0, 40 0, 40 1, 30 1, 30 0))";
+    private static final IRI OTHER_GRAPH = VF.createIRI("https://example.org/fleet/archive");
 
     @Test
     void reseedingAnOldStoreReplacesTheLegacyHighwayAreaAndKeepsOtherData(@TempDir Path dir) {
@@ -40,14 +46,19 @@ class FleetSeedTest {
         IRI note = VF.createIRI("https://example.org/fleet/note");
         withStore(dir, conn -> {
             // what an earlier seed left behind, plus data a user added to the same graph
-            conn.add(HIGHWAY, AREA, VF.createLiteral(FleetSeed.LEGACY_HIGHWAY_AREA, WKT), GRAPH);
+            conn.add(HIGHWAY, AREA, VF.createLiteral(OLD_SEED_AREA, WKT), GRAPH);
+            conn.add(HIGHWAY, AREA, VF.createLiteral(OTHER_HIGHWAY_AREA, WKT), GRAPH);
+            conn.add(HIGHWAY, AREA, VF.createLiteral(OLD_SEED_AREA, WKT), OTHER_GRAPH);
             conn.add(ringRoad, AREA, VF.createLiteral("POLYGON((30 30, 40 30, 40 40, 30 40, 30 30))", WKT), GRAPH);
             conn.add(HIGHWAY, note, VF.createLiteral("resurfaced in 2026"), GRAPH);
         });
 
         withStore(dir, conn -> {
             FleetSeed.seed(conn.getRepository());
-            assertEquals(List.of(NEW_AREA), highwayAreas(conn));
+            assertEquals(Set.of(NEW_AREA, OTHER_HIGHWAY_AREA), Set.copyOf(highwayAreas(conn)),
+                    "the old seed's area is gone and a user's other highway area is kept");
+            assertTrue(conn.hasStatement(HIGHWAY, AREA, VF.createLiteral(OLD_SEED_AREA, WKT), false, OTHER_GRAPH),
+                    "the same fact in another graph is kept");
             assertTrue(conn.hasStatement(ringRoad, AREA, null, false, GRAPH), "a user's zone area is kept");
             assertTrue(conn.hasStatement(HIGHWAY, note, null, false, GRAPH), "a user's fact on the highway is kept");
             assertEquals(0, FleetSeed.seed(conn.getRepository()), "a second seed changes nothing");

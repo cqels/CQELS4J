@@ -150,8 +150,8 @@ public final class FleetMcpServerLauncher {
             // 4. Reopens the seeded store, wires the full tool/resource/prompt surface, starts
             //    the engine, and begins serving stdio on the SDK's own threads — then returns.
             server.start();
-            logger.info("CQELS fleet MCP server is running (stdio); {} V2G world facts seeded "
-                    + "into {} at '{}'{}", seeded, LONGTERM_GRAPH, storeDir,
+            logger.info("CQELS fleet MCP server is running (stdio); seeding changed {} by {} facts "
+                    + "at '{}'{}", LONGTERM_GRAPH, seeded, storeDir,
                     ephemeral ? " (per-launch temp store; set " + ENV_STORE_DIR + " to persist)" : "");
 
             // Park main: the server runs on its own threads until the client signals us.
