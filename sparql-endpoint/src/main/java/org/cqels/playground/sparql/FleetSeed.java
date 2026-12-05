@@ -41,11 +41,18 @@ final class FleetSeed {
     private static final String EV3 = EX + "vehicle/EV-9TZ";
     private static final String DEPOT = EX + "depot/north";
 
+    /** The highway area seeds wrote before cqels/CQELS4J#145: outside CRS84, so no point was ever in it. */
+    static final String LEGACY_HIGHWAY_AREA = "POLYGON((100 100, 200 100, 200 200, 100 200, 100 100))";
+
     private static final ValueFactory VF = SimpleValueFactory.getInstance();
 
     private FleetSeed() { }
 
-    /** Adds the fleet world (idempotent: RDF set semantics) and returns how many facts were new. */
+    /**
+     * Adds the fleet world (idempotent: RDF set semantics), first removing the one fact a kept
+     * store may hold from an earlier seed, {@link #LEGACY_HIGHWAY_AREA}. Returns the net change
+     * in the graph's size.
+     */
     static int seed(Repository repository) {
         IRI graph = VF.createIRI(LONGTERM_GRAPH);
         try (RepositoryConnection conn = repository.getConnection()) {
@@ -69,6 +76,10 @@ final class FleetSeed {
             // geofenced zones: speed limit (km/h) + WKT area. WKT is "longitude latitude" in degrees
             // (CRS84). Against a polygon past ±180 / ±90, geof:sfWithin is a type error (unbound), so a
             // FILTER on it drops every row; see CQELS-QL_SPEC.md §9, "Silently unbound".
+            // A kept store may hold the area earlier seeds gave the highway, latitudes 100-200;
+            // adding never replaces it, so remove that exact fact.
+            conn.remove(VF.createIRI(ZONE + "highway"), VF.createIRI(EX + "area"),
+                    VF.createLiteral(LEGACY_HIGHWAY_AREA, VF.createIRI(GEO_WKT)), graph);
             zone(conn, graph, ZONE + "depot", 20, "POLYGON((0 0, 10 0, 10 10, 0 10, 0 0))");
             zone(conn, graph, ZONE + "school", 30, "POLYGON((0 0, 10 0, 10 10, 0 10, 0 0))");
             zone(conn, graph, ZONE + "highway", 130, "POLYGON((30 0, 90 0, 90 2, 30 2, 30 0))");
