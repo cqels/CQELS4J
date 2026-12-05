@@ -1,0 +1,78 @@
+VERSION "1.2-messages"
+# An RDF Message Log (W3C RSP CG "RDF Messages", 22 October 2026 draft) in TriG: battery
+# state-of-health assessments for a bus fleet, one nanopublication per message (the draft's §4.6
+# use case). Read by org.cqels.playground.messages.NanopublicationMessages.
+#
+# A nanopublication is a dataset of four named graphs: a head naming the other three, the
+# assertion, its provenance and its publication info. Things this log exercises on purpose:
+#  - the first message describes the stream itself, in the default graph, and has no named graph;
+#  - every nanopublication names its graphs with the same this: prefix, redefined in each message
+#    (§2.1.3), so the graph names differ from message to message;
+#  - every provenance graph also holds the battery management system's uncorrected figure, with
+#    the same predicate and the same bus as the assertion. Only the graph tells the two apart.
+#    This triple is a trap for a query that ignores graphs, not how a nanopublication records
+#    such a figure: a real provenance graph describes how the assertion came about.
+PREFIX ex:   <https://example.org/fleet/>
+PREFIX np:   <http://www.nanopub.org/nschema#>
+PREFIX prov: <http://www.w3.org/ns/prov#>
+PREFIX dct:  <http://purl.org/dc/terms/>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX xsd:  <http://www.w3.org/2001/XMLSchema#>
+
+ex:battery-log rdfs:comment "Battery state-of-health assessments, one nanopublication per message" .
+MESSAGE
+PREFIX this: <https://example.org/fleet/np/soh-1#>
+this:head {
+    this:np a np:Nanopublication ;
+        np:hasAssertion this:assertion ;
+        np:hasProvenance this:provenance ;
+        np:hasPublicationInfo this:pubinfo .
+}
+this:assertion { ex:bus-17 ex:batteryStateOfHealth 0.91 . }
+this:provenance {
+    this:assertion prov:wasAttributedTo ex:depot-a-workshop .
+    ex:bus-17 ex:batteryStateOfHealth 0.87 .
+}
+this:pubinfo { this:np dct:created "2026-12-01T08:00:00Z"^^xsd:dateTime . }
+MESSAGE
+PREFIX this: <https://example.org/fleet/np/soh-2#>
+this:head {
+    this:np a np:Nanopublication ;
+        np:hasAssertion this:assertion ;
+        np:hasProvenance this:provenance ;
+        np:hasPublicationInfo this:pubinfo .
+}
+this:assertion { ex:bus-40 ex:batteryStateOfHealth 0.78 . }
+this:provenance {
+    this:assertion prov:wasAttributedTo ex:depot-b-workshop .
+    ex:bus-40 ex:batteryStateOfHealth 0.81 .
+}
+this:pubinfo { this:np dct:created "2026-12-01T08:05:00Z"^^xsd:dateTime . }
+MESSAGE
+PREFIX this: <https://example.org/fleet/np/soh-3#>
+this:head {
+    this:np a np:Nanopublication ;
+        np:hasAssertion this:assertion ;
+        np:hasProvenance this:provenance ;
+        np:hasPublicationInfo this:pubinfo .
+}
+this:assertion { ex:bus-23 ex:batteryStateOfHealth 0.84 . }
+this:provenance {
+    this:assertion prov:wasAttributedTo ex:depot-a-workshop .
+    ex:bus-23 ex:batteryStateOfHealth 0.79 .
+}
+this:pubinfo { this:np dct:created "2026-12-01T08:10:00Z"^^xsd:dateTime . }
+MESSAGE
+PREFIX this: <https://example.org/fleet/np/soh-4#>
+this:head {
+    this:np a np:Nanopublication ;
+        np:hasAssertion this:assertion ;
+        np:hasProvenance this:provenance ;
+        np:hasPublicationInfo this:pubinfo .
+}
+this:assertion { ex:bus-17 ex:batteryStateOfHealth 0.76 . }
+this:provenance {
+    this:assertion prov:wasAttributedTo ex:depot-a-workshop .
+    ex:bus-17 ex:batteryStateOfHealth 0.80 .
+}
+this:pubinfo { this:np dct:created "2026-12-01T08:15:00Z"^^xsd:dateTime . }

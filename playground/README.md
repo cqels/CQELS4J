@@ -107,6 +107,7 @@ mvn -q exec:java -Dexec.mainClass=org.cqels.playground.geo.GeoSpatialFilter
 mvn -q exec:java -Dexec.mainClass=org.cqels.playground.messages.RdfMessageIngestion
 mvn -q exec:java -Dexec.mainClass=org.cqels.playground.messages.MessageLogReplay
 mvn -q exec:java -Dexec.mainClass=org.cqels.playground.messages.MessageStreamOverSse
+mvn -q exec:java -Dexec.mainClass=org.cqels.playground.messages.NanopublicationMessages
 
 # Behaviour-truth probe (not a demo — asserts this repo's engine claims are still true):
 mvn -q exec:java -Dexec.mainClass=org.cqels.playground.probe.CapabilityProbe
@@ -327,6 +328,7 @@ Each demo pairs the derivation with a case that must NOT derive, so the semantic
 | [`RdfMessageIngestion`](src/main/java/org/cqels/playground/messages/RdfMessageIngestion.java) | W3C [RSP CG **RDF Messages**](https://w3c-cg.github.io/rsp/spec/messages) N-Quads envelope (`RdfMessageCodec`, alpha.9) | Decode a `VERSION "1.2-messages"` document into atomic observations and push each as one stream element, so a multi-pattern `[NOW]` query binds two predicates of the *same* observation. |
 | [`MessageLogReplay`](src/main/java/org/cqels/playground/messages/MessageLogReplay.java) | RDF Messages **Turtle** log reader/writer ([`RdfMessageLog`](src/main/java/org/cqels/playground/messages/io/RdfMessageLog.java)); `[TRIPLES 1]` vs `[RANGE 30s]` | Replay [`cabin-temperatures.ttl`](src/main/resources/messages/cabin-temperatures.ttl): 6 messages, the same `_:r` label in every observation. Read one message at a time, 4 readings; read as one plain document, the labels collide into 1 blank node and the same query returns 16 rows. Results go back out as a message log that re-reads as 4 messages. See [RDF_MESSAGES_MAPPING.md](../RDF_MESSAGES_MAPPING.md). |
 | [`MessageStreamOverSse`](src/main/java/org/cqels/playground/messages/MessageStreamOverSse.java) | RDF Messages over **Server-Sent Events** ([`SseMessageChannel`](src/main/java/org/cqels/playground/messages/io/SseMessageChannel.java)); NDJSON-LD, YAML-LD and RDF/XML logs in [`JsonLdMessageLog`](src/main/java/org/cqels/playground/messages/io/JsonLdMessageLog.java) and [`RdfXmlMessageLog`](src/main/java/org/cqels/playground/messages/io/RdfXmlMessageLog.java) | The same six messages served as `rdf-message` events with JSON-LD payloads, read as they arrive and pushed into the engine: 6 events, 4 readings, as in the replay. |
+| [`NanopublicationMessages`](src/main/java/org/cqels/playground/messages/NanopublicationMessages.java) | RDF Messages that are **datasets**: `GRAPH` inside `STREAM` (alpha.23, #125) and a continuous **`CONSTRUCT`** emitting messages (alpha.23, #45), over a **TriG** log | Replay [`battery-nanopubs.trig`](src/main/resources/messages/battery-nanopubs.trig): four nanopublications, each one message of four named graphs. Without `GRAPH`, a low-battery query also flags bus 23 on an uncorrected figure from a provenance graph; following the head's graph names gives the asserted value only. A `CONSTRUCT` emits one battery-check message per low assertion (2), written as a Turtle message log that reads back the same. |
 
 ## Keeping the caveats honest
 

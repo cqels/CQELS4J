@@ -121,6 +121,51 @@ final class MessageProbes {
     }
 
     /**
+     * What {@code NanopublicationMessages} relies on: a continuous {@code CONSTRUCT} whose
+     * {@code WHERE} joins two {@code GRAPH} blocks on a graph name emits one message per solution,
+     * synchronously within {@code push}, stamped with the event time of the arrival evaluated
+     * (under {@code [TRIPLES 1]}, the element the solution came from). The element at 1000 holds a
+     * head quad naming graph {@code a1}, two values in {@code a1} and another value in a graph the
+     * head does not name; the element at 2000 has only a default-graph value. Exactly two messages
+     * must come back, one per solution, both at 1000: {@code (x1 got "1")} and {@code (x2 got "2")},
+     * each alone and in the default graph. One message holding both would mean one message per
+     * evaluation, not per solution; a third with {@code "9"} would mean {@code GRAPH} was ignored.
+     */
+    static boolean constructOverJoinedGraphs() throws Exception {
+        List<org.cqels.stream.GraphStreamElement> out = new java.util.concurrent.CopyOnWriteArrayList<>();
+        try (CQELSEngine engine = CQELSEngine.builder().id("probe-" + System.nanoTime()).withMemoryStore().build()) {
+            org.cqels.engine.DataStream s = engine.createStream("S");
+            engine.registerConstructQuery("""
+                    PREFIX p: <%s>
+                    REGISTER QUERY Probe%d AS
+                    CONSTRUCT { ?x p:got ?v }
+                    FROM STREAM S [TRIPLES 1]
+                    WHERE { STREAM S { GRAPH ?h { ?n p:assertion ?a } GRAPH ?a { ?x p:v ?v } } }
+                    """.formatted(C, QUERY_SEQ.incrementAndGet()), out::add);
+            engine.start();
+            s.push(List.of(
+                    VF.createStatement(iri("n1"), iri("assertion"), iri("a1"), iri("h1")),
+                    VF.createStatement(iri("x1"), iri("v"), VF.createLiteral("1"), iri("a1")),
+                    VF.createStatement(iri("x2"), iri("v"), VF.createLiteral("2"), iri("a1")),
+                    VF.createStatement(iri("x1"), iri("v"), VF.createLiteral("9"), iri("other"))), 1000L);
+            s.push(List.of(VF.createStatement(iri("x2"), iri("v"), VF.createLiteral("2"))), 2000L);
+            if (out.size() != 2) {
+                return false;
+            }
+        }
+        java.util.Set<List<Statement>> messages = new java.util.HashSet<>();
+        for (org.cqels.stream.GraphStreamElement m : out) {
+            if (m.getTimestamp() != 1000L) {
+                return false;
+            }
+            messages.add(m.getStatements());
+        }
+        return messages.equals(java.util.Set.of(
+                List.of(VF.createStatement(iri("x1"), iri("got"), VF.createLiteral("1"))),
+                List.of(VF.createStatement(iri("x2"), iri("got"), VF.createLiteral("2")))));
+    }
+
+    /**
      * #133, fixed since 2.0.0-alpha.23 for N-Quads: the engine's codec writes a triple-term object
      * as {@code <<( s p o )>>} and reads it back as the same statement.
      */
