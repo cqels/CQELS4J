@@ -163,7 +163,7 @@ public class NanopublicationMessages {
                     }
                     """, element -> {
                         checks.add(element);
-                        // one solution per message: its bus and its asserted value
+                        // each message holds one solution: read its bus and its asserted value
                         Object bus = null;
                         Object soh = null;
                         for (Statement st : element.getStatements()) {
@@ -239,10 +239,29 @@ public class NanopublicationMessages {
                 .findFirst();
     }
 
-    /** One flag: the bus, the value as a decimal (0.80 and 0.8 alike), and the message it came from. */
+    /** One flag: the bus, the value as a number (see {@link #number}), and the message it came from. */
     static String flag(Object bus, Object soh, int message) {
-        return brief(bus) + " " + new java.math.BigDecimal(brief(soh)).stripTrailingZeros().toPlainString()
-                + " in message " + message;
+        return brief(bus) + " " + number(soh) + " in message " + message;
+    }
+
+    /**
+     * A state of health as text both queries agree on. A SELECT row holds a numeric value as a
+     * {@code Double}, while a constructed message holds the literal itself, so both go through a
+     * double: 0.80 and 0.8 come out alike, a decimal too long for a double is rounded the same way
+     * on both sides, and {@code "-INF"^^xsd:double} becomes {@code -Infinity}.
+     */
+    static String number(Object value) {
+        double d;
+        if (value instanceof Number n) {
+            d = n.doubleValue();
+        } else if (value instanceof Literal l) {
+            d = l.doubleValue();
+        } else {
+            return brief(value);
+        }
+        return Double.isFinite(d)
+                ? java.math.BigDecimal.valueOf(d).stripTrailingZeros().toPlainString()
+                : Double.toString(d);
     }
 
     static String brief(Object value) {
