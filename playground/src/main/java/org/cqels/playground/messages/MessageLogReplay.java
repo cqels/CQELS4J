@@ -14,6 +14,7 @@ import java.util.concurrent.atomic.AtomicLong;
 
 import org.cqels.engine.CQELSEngine;
 import org.cqels.engine.DataStream;
+import org.cqels.playground.messages.io.RdfMessageLog;
 import org.eclipse.rdf4j.model.BNode;
 import org.eclipse.rdf4j.model.Literal;
 import org.eclipse.rdf4j.model.Statement;
@@ -54,9 +55,11 @@ import org.eclipse.rdf4j.rio.RDFFormat;
  *       same {@code Reading} query then joins every observation to every value: 16 rows instead
  *       of 4.</li>
  *   <li><em>Results as messages.</em> Each {@code Reading} row is written as one RDF Message of a
- *       new Turtle log, which is read back to check it round-trips. CQELS-QL has no continuous
- *       {@code CONSTRUCT} yet (<a href="https://github.com/cqels/CQELS4J/issues/45">#45</a>), so
- *       the message is built from the row with a template here.</li>
+ *       new Turtle log, which is read back to check it round-trips. The message is built from the
+ *       row with a template here. Since {@code 2.0.0-alpha.23} a single-stream query can do this
+ *       itself with a continuous {@code CONSTRUCT}, registered through
+ *       {@code CQELSEngine.registerConstructQuery}, which emits one RDF Message per solution whose filled template is not empty
+ *       (<a href="https://github.com/cqels/CQELS4J/issues/45">#45</a>).</li>
  * </ol>
  *
  * <p>Event time: each message's {@code sosa:resultTime}; a message without one (the stream
@@ -65,10 +68,10 @@ import org.eclipse.rdf4j.rio.RDFFormat;
  * {@code CabinAverage} re-reports its groups on it, as a windowed {@code GROUP BY} does on every
  * arrival (see "Reading the output" in {@code playground/README.md}).
  *
- * <p>Not shown, because the engine cannot do it yet: reading the <em>named graphs</em> of a
- * message. The draft defines a message as a dataset, the engine keeps a quad's graph name, but
- * {@code GRAPH} inside a {@code STREAM} block is refused
- * (<a href="https://github.com/cqels/CQELS4J/issues/125">#125</a>).
+ * <p>Not shown: reading the <em>named graphs</em> of a message. The draft defines a message as a
+ * dataset, and since {@code 2.0.0-alpha.23} {@code GRAPH} inside a {@code STREAM} block reads a
+ * pushed quad's graph name (<a href="https://github.com/cqels/CQELS4J/issues/125">#125</a>), but
+ * this log is Turtle, which has no named graphs.
  *
  * <p>Run: {@code mvn -q compile exec:java -Dexec.mainClass=org.cqels.playground.messages.MessageLogReplay}
  */
@@ -157,7 +160,6 @@ public class MessageLogReplay {
                         + (message.isEmpty() ? ", empty: a heartbeat" : "") + ") at "
                         + Instant.ofEpochMilli(eventTime));
                 cabin.push(message, eventTime);
-                Thread.sleep(400);
             }
 
             System.out.println("\n--- the same log read as one plain Turtle document ---");
@@ -170,7 +172,6 @@ public class MessageLogReplay {
             System.out.println("one document: " + asOneDocument.size() + " statements; its " + results
                     + " sosa:hasResult _:r point at " + resultNodes + " blank node(s)");
             merged.push(asOneDocument, eventTime);
-            Thread.sleep(600);
             System.out.println("  Reading over it: " + mergedRows.get() + " rows (every observation joined to"
                     + " every value), against " + readings.size() + " from the message log");
         }

@@ -165,7 +165,7 @@ jobs:
       - run: scripts/ci/version-truth-gate.sh --online
 
   # Behaviour truth, as opposed to version truth. This repo documents engine limitations
-  # ("X does not work on 2.0.0-alpha.22, work around it like this") in CQELS-QL_SPEC.md,
+  # ("X does not work on 2.0.0-alpha.23, work around it like this") in CQELS-QL_SPEC.md,
   # CDSP_MAPPING.md and several example Javadocs. Those claims rot in a direction the
   # version-truth job cannot see: when upstream FIXES one, nothing here breaks -- the
   # workarounds keep working and the build stays green while the docs quietly start lying.
@@ -189,7 +189,7 @@ jobs:
       # Exit 3 means "could not run" (toolchain or mirror unreachable), not "the docs are
       # wrong" -- same convention as the gate's --online tier. Still fails, log says re-run.
       - run: scripts/ci/capability-probe.sh
-      # The demos' own tests: the RDF Message Log reader (org.cqels.playground.messages) and
+      # The demos' own tests: the RDF Message Log readers (org.cqels.playground.messages.io) and
       # DemoOutputTest, which runs every demo and compares its output with expected-output/.
       - run: mvn -q -B -f playground/pom.xml test
 

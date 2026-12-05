@@ -3,7 +3,7 @@
 This document maps the [COVESA Central Data Service Playground](https://github.com/COVESA/cdsp)
 (CDSP) knowledge layer onto CQELS 2.0, rule by rule and query by query. It is written against
 what CDSP **actually runs today**, not a planned configuration, and every capability claim about
-CQELS below was verified by running it on `2.0.0-alpha.22`.
+CQELS below was verified by running it on `2.0.0-alpha.23`.
 
 > **Scope note.** A natural question is how S2DM-on-MongoDB use cases map here. They do not,
 > because they do not exist yet: [S2DM](https://github.com/COVESA/s2dm) has no MongoDB binding —
@@ -12,7 +12,7 @@ CQELS below was verified by running it on `2.0.0-alpha.22`.
 > records that "for the application database archetype MongoDB Realm was selected. Support for it
 > is currently a work in progress as part of the playground project backlog." The incumbent CQELS
 > would actually displace is **RDFox**, not a document store. For the S2DM concept layer itself,
-> see the three demos under [`playground/`](playground/README.md#s2dm-concept-layer-orgcqelsplaygroundcdsp).
+> see the three demos under [`playground/`](playground/README.md#s2dm-concept-layer).
 
 ---
 
@@ -63,7 +63,7 @@ It is implemented as eight Datalog rules plus one output query.
 > **Rule 2 is not redundant.** A window says "no older than N seconds"; rule 2 says "the most
 > recent". Those differ exactly when a signal changes inside the window — a vehicle at 64 km/h that
 > slows to 4 and *then* swerves still has the 64 reading in scope, and a naive translation alerts on
-> it. CQELS-QL cannot express "the latest value of X" on `2.0.0-alpha.22` as a single aggregate:
+> it. CQELS-QL cannot express "the latest value of X" on `2.0.0-alpha.23` as a single aggregate:
 > `MAX(?pt)` finds the latest timestamp, but there is no argmax to join it back to that reading's
 > other properties, and no `xsd:dateTime` subtraction to compute a gap either (see §4). Relational
 > comparison (`<`, `>`) between two `xsd:dateTime` values **is** evaluated — see `FILTER(?t1 < ?t2)`
@@ -217,7 +217,7 @@ name them are needed. That is the substance of the reduction, not a syntactic tr
 
 ## 4. Function support, verified
 
-Probed on `2.0.0-alpha.22` by registering one query per function and pushing a value.
+Probed on `2.0.0-alpha.23` by registering one query per function and pushing a value.
 
 | Function | Status | Consequence for this mapping |
 |---|---|---|
@@ -268,7 +268,7 @@ want.
 CDSP already exposes the data CQELS needs, in two places:
 
 - **IoTDB.** CDSP upstreamed IoTDB support into VISSR, and CQELS has two IoTDB storage modules.
-  `cqels-storage-iotdb-tsfile` **is** published at `2.0.0-alpha.22`; `cqels-storage-iotdb-session`
+  `cqels-storage-iotdb-tsfile` **is** published at `2.0.0-alpha.23`; `cqels-storage-iotdb-session`
   is **not** (404 on the release mirror), so that half cannot be run from the published artifacts at
   this version.
 - **VISS over WebSocket.** The information layer speaks VISS; the unpublished `cqels-cdsp` module

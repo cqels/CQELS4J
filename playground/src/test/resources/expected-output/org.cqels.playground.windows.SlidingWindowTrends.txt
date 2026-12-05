@@ -1,0 +1,13 @@
+Engine started. Moving avg/min/max battery SoC, re-emitted every 2s.
+
+  trailing-4s SoC trend -> {avgSoc=52.63740139570311, maxSoc=66.22237316812767, minSoc=24.698400657334968, vehicle=https://example.org/fleet/vehicle/EV-3K8}
+  trailing-4s SoC trend -> {avgSoc=52.79480106616674, maxSoc=83.71933803502975, minSoc=22.894287225596372, vehicle=https://example.org/fleet/vehicle/EV-3K8}
+  trailing-4s SoC trend -> {avgSoc=82.6038890556114, maxSoc=88.42586984549915, minSoc=76.78190826572364, vehicle=https://example.org/fleet/vehicle/EV-7Q2}
+  trailing-4s SoC trend -> {avgSoc=61.91973511908077, maxSoc=88.42586984549915, minSoc=26.54821063145163, vehicle=https://example.org/fleet/vehicle/EV-7Q2}
+  trailing-4s SoC trend -> {avgSoc=50.85020726455441, maxSoc=83.71933803502975, minSoc=22.894287225596372, vehicle=https://example.org/fleet/vehicle/EV-3K8}
+  trailing-4s SoC trend -> {avgSoc=54.216438969696846, maxSoc=87.2847865053075, minSoc=26.54821063145163, vehicle=https://example.org/fleet/vehicle/EV-7Q2}
+  trailing-4s SoC trend -> {avgSoc=51.22958603377934, maxSoc=60.01693869130812, minSoc=42.442233376250556, vehicle=https://example.org/fleet/vehicle/EV-3K8}
+  trailing-4s SoC trend -> {avgSoc=53.407860799156474, maxSoc=87.2847865053075, minSoc=36.24497789666438, vehicle=https://example.org/fleet/vehicle/EV-7Q2}
+  trailing-4s SoC trend -> {avgSoc=60.01693869130812, maxSoc=60.01693869130812, minSoc=60.01693869130812, vehicle=https://example.org/fleet/vehicle/EV-3K8}
+
+Done.

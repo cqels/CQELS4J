@@ -16,9 +16,9 @@
         <maven.compiler.release>17</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <!-- Bump to the latest published CQELS release as new versions ship. -->
-        <cqels.version>2.0.0-alpha.22</cqels.version>
+        <cqels.version>2.0.0-alpha.23</cqels.version>
         <!-- Default example for `mvn exec:java`; override with -Dexec.mainClass=... -->
-        <exec.mainClass>org.cqels.playground.HelloCqels</exec.mainClass>
+        <exec.mainClass>org.cqels.playground.basics.HelloCqels</exec.mainClass>
     </properties>
 
     <dependencyManagement>
@@ -82,10 +82,10 @@
             <scope>runtime</scope>
         </dependency>
 
-        <!-- Tests for the RDF Message Log reader (org.cqels.playground.messages); same JUnit
+        <!-- Tests for the RDF Message Log readers (org.cqels.playground.messages.io); same JUnit
              and surefire versions as sparql-endpoint. -->
-        <!-- RDF Messages demo (org.cqels.playground.messages): the NDJSON-LD, YAML-LD and RDF/XML
-             message logs. Same RDF4J version as the engine. snakeyaml-engine reads YAML 1.2 with
+        <!-- RDF Message Log readers/writers (org.cqels.playground.messages.io): the NDJSON-LD,
+             YAML-LD and RDF/XML message logs. Same RDF4J version as the engine. snakeyaml-engine reads YAML 1.2 with
              its Core schema, so `yes` stays a string (Jackson's YAML reader makes it true).
              rdf4j-rio-jsonld excludes some httpcomponents artifacts that jsonld-java brought in
              (fluent-hc, httpmime, httpcore-nio and the OSGi bundles); nothing on the classpath
@@ -142,7 +142,7 @@
                 <version>3.2.5</version>
             </plugin>
             <!-- Run an example with:
-                 mvn -q compile exec:java -Dexec.mainClass=org.cqels.playground.HelloCqels -->
+                 mvn -q compile exec:java -Dexec.mainClass=org.cqels.playground.basics.HelloCqels -->
             <plugin>
                 <groupId>org.codehaus.mojo</groupId>
                 <artifactId>exec-maven-plugin</artifactId>

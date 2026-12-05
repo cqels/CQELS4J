@@ -1050,7 +1050,7 @@ public final class SparqlProtocolServlet extends HttpServlet {
                 return false;
             }
             // The engine sees the change on its next element: it listens to its own Sail for
-            // lookup-cache invalidation (measured on 2.0.0-alpha.22, even under FROM <g> CACHE 5m).
+            // lookup-cache invalidation (measured on 2.0.0-alpha.23, even under FROM <g> CACHE 5m).
             commitGate.readLock().lock();
             try {
                 if (!Long.valueOf(generation.get()).equals(req.getAttribute(GENERATION))) {
