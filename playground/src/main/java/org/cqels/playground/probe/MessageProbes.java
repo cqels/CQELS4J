@@ -121,6 +121,40 @@ final class MessageProbes {
     }
 
     /**
+     * What {@code NanopublicationMessages} relies on: a continuous {@code CONSTRUCT} whose
+     * {@code WHERE} joins two {@code GRAPH} blocks on a graph name emits one message per solution,
+     * synchronously within {@code push}, stamped with the element's event time. The element at
+     * 1000 holds a head quad naming graph {@code a1}, a value in {@code a1} and another value in a
+     * graph the head does not name; the element at 2000 has only a default-graph value. Exactly
+     * one message must come back: {@code (x1 got "1")} in the default graph, at 1000.
+     */
+    static boolean constructOverJoinedGraphs() throws Exception {
+        List<org.cqels.stream.GraphStreamElement> out = new java.util.concurrent.CopyOnWriteArrayList<>();
+        try (CQELSEngine engine = CQELSEngine.builder().id("probe-" + System.nanoTime()).withMemoryStore().build()) {
+            org.cqels.engine.DataStream s = engine.createStream("S");
+            engine.registerConstructQuery("""
+                    PREFIX p: <%s>
+                    REGISTER QUERY Probe%d AS
+                    CONSTRUCT { ?x p:got ?v }
+                    FROM STREAM S [TRIPLES 1]
+                    WHERE { STREAM S { GRAPH ?h { ?n p:assertion ?a } GRAPH ?a { ?x p:v ?v } } }
+                    """.formatted(C, QUERY_SEQ.incrementAndGet()), out::add);
+            engine.start();
+            s.push(List.of(
+                    VF.createStatement(iri("n1"), iri("assertion"), iri("a1"), iri("h1")),
+                    VF.createStatement(iri("x1"), iri("v"), VF.createLiteral("1"), iri("a1")),
+                    VF.createStatement(iri("x1"), iri("v"), VF.createLiteral("9"), iri("other"))), 1000L);
+            s.push(List.of(VF.createStatement(iri("x2"), iri("v"), VF.createLiteral("2"))), 2000L);
+            if (out.size() != 1) {
+                return false;
+            }
+        }
+        org.cqels.stream.GraphStreamElement m = out.get(0);
+        return m.getTimestamp() == 1000L
+                && m.getStatements().equals(List.of(VF.createStatement(iri("x1"), iri("got"), VF.createLiteral("1"))));
+    }
+
+    /**
      * #133, fixed since 2.0.0-alpha.23 for N-Quads: the engine's codec writes a triple-term object
      * as {@code <<( s p o )>>} and reads it back as the same statement.
      */

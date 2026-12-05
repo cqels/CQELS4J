@@ -134,6 +134,8 @@ public class CapabilityProbe {
         capability("warm parse-cache ASP backend reachable via registerQuery", ReasoningProbes.warmBackendReachable());
         capability("RdfMessageCodec: empty messages, per-message blank nodes, quad graph names kept",
                 MessageProbes.codecMessageSemantics());
+        capability("CONSTRUCT over GRAPH blocks joined on a graph name: one message per solution, at the element's time (NanopublicationMessages)",
+                MessageProbes.constructOverJoinedGraphs());
         capability("BIND arithmetic over two static joins feeds a windowed MIN (TrailerHealthMonitor unit conversion)",
                 StaticJoinProbes.convertedValueFeedsWindowedMin());
         capability("OPTIONAL over static data with FILTER(!BOUND) keeps only unmatched elements (TrailerHealthMonitor UnitMismatch)",
