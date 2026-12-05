@@ -15,9 +15,11 @@ import org.cqels.playground.Fleet;
  * never a neighbour's. The {@code [SLIDE 3s STEP 1s]} window keeps only the trailing 3 seconds,
  * so the per-vehicle {@code AVG(?powerW)} / {@code AVG(?speed)} ticker tracks recent readings —
  * old ticks age out and the averages follow the ramp instead of converging to an all-time mean.
- * (This alpha re-evaluates the sliding window on each arriving reading rather than only at the
- * step boundary, so expect a burst of overlapping emissions per tick — see the "Reading the
- * output" note in playground/README.md.) Reading the ticker: the hard-driven EV-9TZ draws roughly
+ * Since {@code 2.0.0-alpha.23} each window reports once, one row per vehicle, when event time
+ * passes its end; before, the window was re-evaluated on every arriving reading, a burst of
+ * overlapping emissions per tick. Ticks are 400 ms apart, so a window closes every two or three
+ * ticks, and completing the stream at the end closes the three still open. Reading the ticker:
+ * the hard-driven EV-9TZ draws roughly
  * three times the battery power of the economical EV-7Q2 while going only about twice as fast —
  * a worse energy-per-distance profile — while depot-parked EV-3K8 shows positive power
  * (V2G charging) at speed 0. Adapted from the energy-efficiency analytics of the COVESA CDSP
@@ -27,7 +29,7 @@ import org.cqels.playground.Fleet;
  */
 public class LiveEfficiencyTicker {
 
-    public static void main(String[] args) throws InterruptedException {
+    public static void main(String[] args) {
         try (CQELSEngine engine = CQELSEngine.builder()
                 .id("live-efficiency-ticker")
                 .withMemoryStore()
@@ -67,13 +69,11 @@ public class LiveEfficiencyTicker {
                         + ": EV-7Q2 " + (-7200 - i * 100) + "W @ " + (48 + i) + " km/h"
                         + " | EV-9TZ " + (-23000 - i * 250) + "W @ " + (92 + i) + " km/h"
                         + " | EV-3K8 +11000W @ 0 km/h");
-                Thread.sleep(400);
             }
 
             // End of run: complete the stream so the sliding aggregation flushes its final
             // ticker (same idiom as the CDSP test suite for windowed GROUP BY queries).
             telemetry.complete();
-            Thread.sleep(1500);
         }
         System.out.println("\nDone.");
     }

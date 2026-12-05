@@ -177,7 +177,7 @@ why the fleet seed, written to the MCP server's long-term memory graph, answers 
 
 - An **update through this endpoint reaches the engine on its next element**, including under
   `FROM <g> CACHE 5m`: the engine listens to its own store for lookup-cache invalidation.
-  Measured on `2.0.0-alpha.22`. That is also why update is off by default.
+  Measured on `2.0.0-alpha.23`. That is also why update is off by default.
 - The endpoint opens one repository connection per request beside the engine's own static
   lookups. Both the memory and the native store allow that. Contention under many concurrent
   clients is not measured yet.
@@ -275,15 +275,17 @@ WHERE {
     `400` that says so, rather than an empty answer.
   - The graph name is reserved: an update that would leave any triple under it in the store
     is rolled back with a `403`, however it is written.
-- **Window contents and the registered queries' texts are not here.** The engine's public API
-  has no accessor for either at `2.0.0-alpha.22`; it reports how many queries are registered,
-  not which.
+- **Window contents and the registered queries' texts are not here.** At `2.0.0-alpha.23` the
+  engine's public API reports how many queries are registered, not which, and has no accessor
+  for their texts. It exposes one query's window only when that query runs on the opt-in TrieGS
+  route and was registered with `CqelsQueryOptions.exposeWindow()`, through
+  `CQELSEngine.windowRepository(id)`; this graph does not read it.
 - **Off by default**, and a query naming the graph is then a `403`. Stream attributes are
   whatever the program that created the stream put there.
 - **The standalone launcher creates no streams**, so on its own it reports the engine's status
   and an empty stream list. The graph pays off when the servlet runs beside an engine that has
-  streams: [embedded](#embedding-the-servlet) in your program, or, once the mount point exists,
-  in the MCP server's Jetty (see *Continuous queries*).
+  streams: [embedded](#embedding-the-servlet) in your program, or mounted in the MCP server's
+  Jetty (see *Continuous queries*).
 
 ## The execution limit, measured
 
@@ -347,10 +349,17 @@ a query that keeps running. Two routes exist today:
    buffers, per-client limits and a Streamable-HTTP transport — see
    [`../mcp-server/README.md`](../mcp-server/README.md).
 
-The planned third route is this servlet **mounted into the MCP server's own Jetty**, so SPARQL
-and MCP share one port, one token and one engine. That needs a mount point in `cqels-mcp`,
-requested upstream as cqels/claude#1387; the Jetty version here is pinned to the one
-`cqels-mcp` embeds so the mount will not split across two Jettys. Tracking: cqels/CQELS4J#104.
+The third route is this servlet **mounted into the MCP server's own Jetty**, so SPARQL and MCP
+share one port, one token and one engine. Since `2.0.0-alpha.23` `cqels-mcp` has the mount point
+(cqels/claude#1387): `CqelsMcpServerConfig.Builder.httpServlet(pathSpec, engine -> servlet)`, or
+`httpServletOutsideAccessPolicy` for a servlet that must stay readable under an access policy.
+Measured on `2.0.0-alpha.23`, this servlet mounts unchanged at `/sparql` over
+`engine::getRepository`: `ASK {}` answers `401` without the MCP token and `200` with it. The MCP
+token, Origin/Host allow-lists and body cap apply to the mount; MCP sessions and the 30 s client
+query limit do not, and a plain mount answers `403` while an access policy is active. This module
+has no launcher mode that does it yet; under MCP's token there is no separate update token, so
+keep updates off there. The Jetty version here is pinned to the one `cqels-mcp` embeds so the mount
+does not split across two Jettys. Tracking: cqels/CQELS4J#104.
 Mounted there, the servlet could not federate: `cqels-mcp` refuses `SERVICE` by replacing the
 engine repository's federated-service resolver with one that refuses every call, so
 `limitOutboundRequests` has no client to install and start-up with federation on fails. That is
@@ -532,7 +541,7 @@ EngineMetadata.of(engine))`.
 Give it the engine's `Repository` object, never a store path: a NativeStore holds a directory
 lock, and a second open on the same path fails. A repository you hand to
 `CQELSEngine.builder().repository(…)` stays yours to shut down — `engine.close()` leaves it
-initialized (measured on `2.0.0-alpha.22`), so the launcher shuts its NativeStore down itself.
+initialized (measured on `2.0.0-alpha.23`), so the launcher shuts its NativeStore down itself.
 
 ## Dependency notes
 

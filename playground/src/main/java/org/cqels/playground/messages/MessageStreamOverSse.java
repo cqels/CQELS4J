@@ -10,6 +10,8 @@ import java.util.concurrent.atomic.AtomicLong;
 
 import org.cqels.engine.CQELSEngine;
 import org.cqels.engine.DataStream;
+import org.cqels.playground.messages.io.RdfMessageLog;
+import org.cqels.playground.messages.io.SseMessageChannel;
 import org.eclipse.rdf4j.model.Statement;
 import org.eclipse.rdf4j.rio.RDFFormat;
 
@@ -40,7 +42,7 @@ public class MessageStreamOverSse {
         List<Map<String, Object>> readings = Collections.synchronizedList(new ArrayList<>());
 
         try (SseMessageChannel.Producer producer =
-                     new SseMessageChannel.Producer(messages, SseMessageChannel.Payload.JSON_LD, 300);
+                     new SseMessageChannel.Producer(messages, SseMessageChannel.Payload.JSON_LD, 0);
              CQELSEngine engine = CQELSEngine.builder().id("rdf-messages-over-sse").withMemoryStore().build()) {
 
             DataStream cabin = engine.createStream("Cabin");
@@ -67,7 +69,6 @@ public class MessageStreamOverSse {
                         + (message.isEmpty() ? " (empty: a heartbeat)" : "") + " at " + Instant.ofEpochMilli(t));
                 cabin.push(message, t);
             });
-            Thread.sleep(600);
             System.out.println("\nconsumer: " + received + " events, " + readings.size() + " readings");
         }
         System.out.println("\nDone.");

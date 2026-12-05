@@ -4,7 +4,7 @@ This guide takes you from zero to a running continuous query in a few minutes:
 install the prerequisites, pull the engine anonymously, run the bundled
 examples, then wire CQELS into your own project.
 
-> **Current release:** `2.0.0-alpha.22` — coordinates `org.cqels:cqels-*`, entry point `cqels-engine`.
+> **Current release:** `2.0.0-alpha.23` — coordinates `org.cqels:cqels-*`, entry point `cqels-engine`.
 
 ---
 
@@ -47,7 +47,7 @@ the next, so a pin is still the safer choice.
 > Every release is published from a cosign-signed manifest — see
 > [SUPPLY_CHAIN.md](SUPPLY_CHAIN.md) to verify what you downloaded. The one artifact not served
 > here is the runnable shaded `cqels-mcp` jar, which is attached to the
-> [GitHub release](https://github.com/cqels/CQELS4J/releases/tag/v2.0.0-alpha.22) instead.
+> [GitHub release](https://github.com/cqels/CQELS4J/releases/tag/v2.0.0-alpha.23) instead.
 
 ---
 
@@ -59,7 +59,7 @@ and run any demo:
 ```bash
 git clone https://github.com/cqels/CQELS4J.git
 cd CQELS4J/playground
-mvn -q compile exec:java -Dexec.mainClass=org.cqels.playground.HelloCqels
+mvn -q compile exec:java -Dexec.mainClass=org.cqels.playground.basics.HelloCqels
 ```
 
 You should see the alert fire for the two readings below the 20 % threshold, and nothing for
@@ -83,16 +83,16 @@ same way, swapping `-Dexec.mainClass`. A few representative ones — the full ca
 
 | Class | What it shows |
 |-------|---------------|
-| `org.cqels.playground.HelloCqels` | `[NOW]` window + `FILTER` — low-battery alert (SoC < 20 %), the minimal continuous query |
-| `org.cqels.playground.WindowedAggregation` | `[RANGE 3s]` rolling window + `GROUP BY` — per-vehicle avg/peak speed, re-emitted for every vehicle on each arrival |
-| `org.cqels.playground.SlidingWindowTrends` | `[SLIDE 4s STEP 2s]` overlapping windows — per-vehicle moving state-of-charge trend |
-| `org.cqels.playground.AdvancedQueryOperators` | `OPTIONAL` / `UNION` / `FILTER NOT EXISTS` / `BIND` enriching a speed reading against the static fleet graph |
-| `org.cqels.playground.ComplexEventPattern` | declarative CEP — `FILTER(SEQ(?e1; ?e2))` road-rage detection (speed drop then spike) |
-| `org.cqels.playground.CypherGraphQuery` | CypherQL — `MATCH (o:Observation) RETURN o` over the telemetry stream |
-| `org.cqels.playground.RdfsReasoning` | RDFS inference — `ex:DepotVehicle rdfs:subClassOf vsso:Vehicle` (`cqels-reasoning-rete`) |
-| `org.cqels.playground.GeoSpatialFilter` | GeoSPARQL `geof:sfWithin` — vehicles inside the depot geofence (`cqels-geo`) |
-| `org.cqels.playground.SosaObservations` | W3C SOSA/SSN observations + multi-pattern stream join — per vehicle × VSS signal |
-| `org.cqels.playground.VehicleSignalsCdsp` | COVESA VSS (CDSP) — per-vehicle speeding via `GROUP BY` + `HAVING` |
+| `org.cqels.playground.basics.HelloCqels` | `[NOW]` window + `FILTER` — low-battery alert (SoC < 20 %), the minimal continuous query |
+| `org.cqels.playground.windows.WindowedAggregation` | `[RANGE 3s]` rolling window + `GROUP BY` — per-vehicle avg/peak speed, re-emitted for every vehicle on each arrival |
+| `org.cqels.playground.windows.SlidingWindowTrends` | `[SLIDE 4s STEP 2s]` overlapping windows — per-vehicle moving state-of-charge trend |
+| `org.cqels.playground.basics.AdvancedQueryOperators` | `OPTIONAL` / `UNION` / `FILTER NOT EXISTS` / `BIND` enriching a speed reading against the static fleet graph |
+| `org.cqels.playground.cep.ComplexEventPattern` | declarative CEP — `FILTER(SEQ(?e1; ?e2))` road-rage detection (speed drop then spike) |
+| `org.cqels.playground.basics.CypherGraphQuery` | CypherQL — `MATCH (o:Observation) RETURN o` over the telemetry stream |
+| `org.cqels.playground.reasoning.RdfsReasoning` | RDFS inference — `ex:DepotVehicle rdfs:subClassOf vsso:Vehicle` (`cqels-reasoning-rete`) |
+| `org.cqels.playground.geo.GeoSpatialFilter` | GeoSPARQL `geof:sfWithin` — vehicles inside the depot geofence (`cqels-geo`) |
+| `org.cqels.playground.basics.SosaObservations` | W3C SOSA/SSN observations + multi-pattern stream join — per vehicle × VSS signal |
+| `org.cqels.playground.cdsp.VehicleSignalsCdsp` | COVESA VSS (CDSP) — per-vehicle speeding via `GROUP BY` + `HAVING` |
 
 See [`playground/README.md`](playground/README.md) for a description of each (grouped by
 category: Basics, Windowing, Advanced query, CEP, Advanced CDSP analytics & CEP, Query
@@ -117,7 +117,7 @@ Add the repository and the engine dependency to your `pom.xml`:
   <dependency>
     <groupId>org.cqels</groupId>
     <artifactId>cqels-engine</artifactId>
-    <version>2.0.0-alpha.22</version>
+    <version>2.0.0-alpha.23</version>
   </dependency>
 </dependencies>
 ```
@@ -139,7 +139,7 @@ import org.cqels.engine.CQELSEngine;
 import org.cqels.engine.DataStream;
 
 public class FirstQuery {
-    public static void main(String[] args) throws InterruptedException {
+    public static void main(String[] args) {
         // The engine is AutoCloseable; try-with-resources stops it cleanly.
         try (CQELSEngine engine = CQELSEngine.builder()
                 .id("first-query")
@@ -170,8 +170,8 @@ public class FirstQuery {
             // 5. Feed data; matching rows are pushed to the listener.
             telemetry.push("https://example.org/fleet/obs/1", "http://www.w3.org/ns/sosa/hasSimpleResult", 18.0); // SoC 18 % -> alert
             telemetry.push("https://example.org/fleet/obs/2", "http://www.w3.org/ns/sosa/hasSimpleResult", 64.0); // ignored
-
-            Thread.sleep(500); // let results flush before close()
+            // For this query the listener runs on the pushing thread: the alert has printed before
+            // push() returns, so nothing needs to wait before close().
         }
     }
 }
@@ -201,13 +201,14 @@ fault.
 |------|---------|-----------------|
 | Rules matching the background graph ([#58](https://github.com/cqels/CQELS4J/issues/58)) | The reasoner reads stream elements only, so an ontology in the store is invisible to rules | Push the ontology onto the stream at start-up |
 | `xsd:duration` in `ORDER BY`, `MIN` or `MAX` | Compared as text: `MAX` over `PT9S` and `PT10S` returns `PT9S` | Compare in a `FILTER`, which compares durations by value, or order in the result listener — see `CQELS-QL_SPEC.md` §9 |
-| `AVG` of a group in which no row binds the argument | `null`, where SPARQL 1.1 gives `0` | Treat `null` as `0` in the result listener |
-| An aggregate whose argument no solution binds, such as `COUNT(?v)` with `?v` in no pattern | No row at all, where SPARQL 1.1 gives `COUNT` 0 — and a `COUNT(*)` beside it disappears too | Aggregate only arguments every solution binds, or bind them through an `OPTIONAL` (counted correctly) — see `CQELS-QL_SPEC.md` §9 |
 | `=` / `!=` between language-tagged literals ([#117](https://github.com/cqels/CQELS4J/issues/117)) | The tag is ignored: `"cat"@en = "cat"@fr` holds, and `!=` does not | Use `sameTerm`, or add `LANG(?x) = "fr"` — see `CQELS-QL_SPEC.md` §9 |
+| A triple in `FILTER NOT EXISTS`, `FILTER EXISTS` or `OPTIONAL` whose subject is a variable not yet bound there ([#86](https://github.com/cqels/CQELS4J/issues/86)) | The triple never matches, even when the store holds the data: `FILTER NOT EXISTS { ?b ex:stageInstance ?si ; ex:objective ex:breach }` removes nothing, `FILTER EXISTS` keeps nothing, and `OPTIONAL` never binds, so `FILTER(!BOUND(?b))` admits every row | Write the block so each triple's subject is bound by the outer row, a constant, or an earlier triple's object (`?si ex:violation ?b . ?b ex:objective ex:breach`); where the data has no edge in that direction, check in the result listener |
 | `GROUP BY` on a language-tagged or typed literal | Keys are compared by label only: `"cat"@en` and `"cat"@fr` form one group, reported as `"cat"@en` | Add `BIND(LANG(?l) AS ?lang)` (or `DATATYPE`) and `GROUP BY ?l ?lang` |
-| A static `UNION` joined to the stream in a non-aggregate query with no other static pattern, when the join variable is not projected | Every row is dropped — under `[NOW]`, and under a window unless the query has `ORDER BY` or `LIMIT` | Project the join variable — see `CQELS-QL_SPEC.md` §9 |
 
-`2.0.0-alpha.22` fixed six rows that this table carried for alpha.21: `REPLACE()`, a `FILTER`
+Since `2.0.0-alpha.23`, three rows that this table carried for alpha.22 are fixed: `AVG` of a
+group in which no row binds the argument is `0`, an aggregate whose argument no solution binds
+reports `COUNT` 0, and a static `UNION` answers whether or not its join variable is projected.
+Since `2.0.0-alpha.22`, six rows that it carried for alpha.21 are fixed: `REPLACE()`, a `FILTER`
 over a `BIND` target ([#83](https://github.com/cqels/CQELS4J/issues/83)) or an `OPTIONAL`
 variable ([#85](https://github.com/cqels/CQELS4J/issues/85)), a literal join key, `FILTER`
 comparison of `xsd:duration` values ([#82](https://github.com/cqels/CQELS4J/issues/82)), and
@@ -266,9 +267,10 @@ To serve continuous results to a plain SPARQL client instead, have the query's l
 each row into the repository. The endpoint then serves those rows like any other triples.
 `SparqlProtocolServletTest.continuousResultsWrittenBackAreQueryable` shows the shape.
 
-Serving both on one port, one token and one engine is planned: the endpoint's servlet mounted
-inside the MCP server's own Jetty. That needs a mount point in `cqels-mcp`, requested upstream;
-progress is tracked in [#104](https://github.com/cqels/CQELS4J/issues/104).
+Serving both on one port, one token and one engine is the next step: the endpoint's servlet
+mounted inside the MCP server's own Jetty. Since `2.0.0-alpha.23` `cqels-mcp` has the mount point
+(`CqelsMcpServerConfig.Builder.httpServlet`); a launcher mode that uses it is not built yet.
+Progress is tracked in [#104](https://github.com/cqels/CQELS4J/issues/104).
 
 ---
 
@@ -285,6 +287,6 @@ progress is tracked in [#104](https://github.com/cqels/CQELS4J/issues/104).
   `FILTER NOT EXISTS`; `FROM NAMED WINDOW` parses but is not yet executed in this alpha — see the spec.)
 - **Cypher & CEP:** `engine.registerCypherQuery(...)` for property-graph patterns and
   `engine.registerCepQuery(...)` for event sequences.
-- **Release verification:** [2.0.0-alpha.22](https://raw.githubusercontent.com/cqels/maven/main/releases/supply-chain/2.0.0-alpha.22/VERIFY.md)
+- **Release verification:** [2.0.0-alpha.23](https://raw.githubusercontent.com/cqels/maven/main/releases/supply-chain/2.0.0-alpha.23/VERIFY.md)
 
 Questions or issues? Open one at https://github.com/cqels/CQELS4J/issues.

@@ -6,7 +6,7 @@ written to a file and read back. A continuous query engine is exactly the consum
 in mind, and CQELS already treats a stream element as one atomic unit. This document records how
 the two fit, what the engine provides, what this repository adds, and what is still missing.
 
-Everything below was measured against `2.0.0-alpha.22` and the draft dated **22 October 2026**
+Everything below was measured against `2.0.0-alpha.23` and the draft dated **22 October 2026**
 (a Living Document; its profiles section is still a TODO, and its JSON-LD and YAML-LD parts are
 marked preliminary).
 
@@ -39,7 +39,7 @@ The worked examples are
 
 ## 2. How it maps onto CQELS
 
-| Draft | CQELS (measured on `2.0.0-alpha.22`) |
+| Draft | CQELS (measured on `2.0.0-alpha.23`) |
 |---|---|
 | RDF Message | One stream element: one `DataStream.push(Collection<Statement>, long)`. `[TRIPLES n]` counts elements, not statements (CQELS-QL_SPEC.md §3) |
 | Empty message | `push(List.of(), t)` is accepted and takes a window slot: under `[TRIPLES 2]`, pushing a two-statement element, an empty one, then a one-statement element gives counts 2, 2, 1, because the empty element pushed the first one out |
@@ -47,14 +47,14 @@ The worked examples are
 | Each message its own world | `[NOW]` and `[TRIPLES 1]` see one message at a time |
 | A profile that combines messages | A wider window (`[RANGE]`, `[TRIPLES n]`) joins and aggregates across messages. The draft allows combining when a profile says so (§1.3) but has not yet defined profiles (§3), so treating the window as that choice is this demo's reading, not the draft's |
 | Blank nodes scoped to a message | Holds when each message is parsed on its own, which both readers below do |
-| A message is a dataset | The engine keeps a quad's graph name, but a query cannot read it: `GRAPH` inside `STREAM` is refused ([#125](https://github.com/cqels/CQELS4J/issues/125)) |
-| Producing messages (§4.4, `CONSTRUCT` results) | No continuous `CONSTRUCT` ([#45](https://github.com/cqels/CQELS4J/issues/45)); results are `SELECT` rows |
+| A message is a dataset | The engine keeps a quad's graph name, and since `2.0.0-alpha.23` a query reads it with `GRAPH ?g { … }` inside the `STREAM` block ([#125](https://github.com/cqels/CQELS4J/issues/125)): one element holding a quad in graph `g` and a triple in the default graph gives one row, `g` with the quad's object |
+| Producing messages (§4.4, `CONSTRUCT` results) | Since `2.0.0-alpha.23`, a continuous `CONSTRUCT` over one stream, registered with `CQELSEngine.registerConstructQuery`, emits one RDF Message per solution whose filled template is not empty ([#45](https://github.com/cqels/CQELS4J/issues/45)); a static graph pattern, a second stream or `SEQ` is refused. The demos here still write `SELECT` rows out as messages |
 
 ## 3. What the engine provides
 
 `org.cqels.stream.codec.RdfMessageCodec` (cqels-core) reads and writes N-Quads message logs, which
 covers N-Triples too. The existing
-[`RdfMessageIngestion`](playground/src/main/java/org/cqels/playground/RdfMessageIngestion.java) demo
+[`RdfMessageIngestion`](playground/src/main/java/org/cqels/playground/messages/RdfMessageIngestion.java) demo
 uses it. Measured against the draft's own §2.1.2 examples and some edge cases:
 
 | Case | Codec |
@@ -68,7 +68,7 @@ uses it. Measured against the draft's own §2.1.2 examples and some edge cases:
 | **a comment-only line after the last delimiter**, or as the only line after `VERSION` | **opens an empty message**: triple · `MESSAGE` · `# tail` reads as `[1, 0]`, not `[1]`; `VERSION` · `# c` as `[0]`, not `[]` (#126) |
 | **writing a log whose last message is empty** | **lost on re-reading**: `[1, 0]` comes back as `[1]`, `[0]` as `[]` (#126) |
 | `MESSAGE` with no version label, or a label without `-messages` | split into messages rather than rejected (lenient; noted in #126) |
-| **an RDF 1.2 triple term** `<<( <a> <b> <c> )>>` after `VERSION "1.2-messages"` | **rejected** with a parse error, although that label announces triple terms ([#133](https://github.com/cqels/CQELS4J/issues/133)) |
+| an RDF 1.2 triple term `<<( <a> <b> <c> )>>` as an object | read, and written back as `<<( … )>>`, since `2.0.0-alpha.23` ([#133](https://github.com/cqels/CQELS4J/issues/133)); a triple term as a subject, which RDF 1.2 does not allow, and the RDF-star form `<< … >>` are rejected |
 
 What it does not cover: Turtle, TriG, and the JSON-LD, YAML-LD and RDF/XML forms. RDF4J 4.3.8, the
 version the engine ships, rejects both `VERSION` and `MESSAGE` in Turtle and N-Triples, so a Turtle
@@ -85,18 +85,19 @@ reading applies (§4.3).
 
 ## 4. What this repository adds
 
-All in `org.cqels.playground.messages`. Every reader returns one `List<Statement>` per message, which
+The readers and writers are in `org.cqels.playground.messages.io`, the demos that use them in
+`org.cqels.playground.messages`. Every reader returns one `List<Statement>` per message, which
 is one `push`; every writer's output reads back to the same messages (the RDF/XML writer checks
 each message, since RDF/XML cannot hold every graph).
 
 | Format | Reader and writer | Built on |
 |---|---|---|
-| N-Triples, N-Quads (§2.1) | [`RdfMessageLog`](playground/src/main/java/org/cqels/playground/messages/RdfMessageLog.java) `parse`, `writeNQuads` | the engine codec, with workarounds for #126 |
+| N-Triples, N-Quads (§2.1) | [`RdfMessageLog`](playground/src/main/java/org/cqels/playground/messages/io/RdfMessageLog.java) `parse`, `writeNQuads` | the engine codec, with workarounds for #126 |
 | Turtle, TriG (§2.1) | `RdfMessageLog` `parse`, `writeTurtle`, `writeTriG` | a tokeniser here, RDF4J per message |
-| NDJSON-LD (§2.2) | [`JsonLdMessageLog`](playground/src/main/java/org/cqels/playground/messages/JsonLdMessageLog.java) `parseNdjson`, `writeNdjson` | Jackson per line, `rdf4j-rio-jsonld` 4.3.8 per message |
+| NDJSON-LD (§2.2) | [`JsonLdMessageLog`](playground/src/main/java/org/cqels/playground/messages/io/JsonLdMessageLog.java) `parseNdjson`, `writeNdjson` | Jackson per line, `rdf4j-rio-jsonld` 4.3.8 per message |
 | YAML-LD (§2.3) | `JsonLdMessageLog` `parseYaml`, `writeYaml` | snakeyaml-engine (YAML 1.2), `rdf4j-rio-jsonld` per document |
-| RDF/XML (§2.4) | [`RdfXmlMessageLog`](playground/src/main/java/org/cqels/playground/messages/RdfXmlMessageLog.java) `parse`, `write` | StAX, `rdf4j-rio-rdfxml` 4.3.8 per message |
-| Server-Sent Events (§4.1.1) | [`SseMessageChannel`](playground/src/main/java/org/cqels/playground/messages/SseMessageChannel.java) `Producer`, `consume` | the JDK's HTTP server and client |
+| RDF/XML (§2.4) | [`RdfXmlMessageLog`](playground/src/main/java/org/cqels/playground/messages/io/RdfXmlMessageLog.java) `parse`, `write` | StAX, `rdf4j-rio-rdfxml` 4.3.8 per message |
+| Server-Sent Events (§4.1.1) | [`SseMessageChannel`](playground/src/main/java/org/cqels/playground/messages/io/SseMessageChannel.java) `Producer`, `consume` | the JDK's HTTP server and client |
 
 ### 4.1 N-Triples and N-Quads
 
@@ -140,7 +141,8 @@ message carries its own `@prefix` lines, which §2.1.3 allows. Numbers are writt
 literals, because RDF4J's short form would turn `"01"^^xsd:integer` into `1`. The Turtle writer
 refuses a statement with a graph name; the TriG writer keeps it.
 
-Every writer refuses two things rather than change them: a triple term (#133), and an IRI
+Every writer refuses two things rather than change them: a triple term (#133; `writeNQuads`
+excepted, which writes one in the object position through the codec), and an IRI
 containing a character that no syntax can write unescaped (a space, a
 backslash, or one of `` < > " { } | ^ ` ``).
 
@@ -284,7 +286,7 @@ normalisation leave them as they were.
 
 ### 4.6 Tests
 
-[`RdfMessagesTestSuiteTest`](playground/src/test/java/org/cqels/playground/messages/RdfMessagesTestSuiteTest.java)
+[`RdfMessagesTestSuiteTest`](playground/src/test/java/org/cqels/playground/messages/io/RdfMessagesTestSuiteTest.java)
 runs **every test of the draft's companion
 [RDF Messages Tests](https://w3c-cg.github.io/rsp/spec/messages-tests)** (22 October 2026). It
 runs each in every format the test applies to: 75 test runs, all passing. The inputs and
@@ -301,10 +303,10 @@ Beside the suite, there are four more test classes:
 
 | Test class | Tests | What it covers |
 |---|---|---|
-| [`RdfMessageLogTest`](playground/src/test/java/org/cqels/playground/messages/RdfMessageLogTest.java) | 30 | Turtle/TriG token boundaries checked against RDF4J's own parse, prefix carry, version labels, the RDF 1.2 refusals, writer round trips |
-| [`JsonLdMessageLogTest`](playground/src/test/java/org/cqels/playground/messages/JsonLdMessageLogTest.java) | 20 | NDJSON line rules, context messages, offline contexts, JSON-LD 1.1 refusals (including a property-valued `@index`), numbers typed as direct RDF4J types them and those beyond `xsd:double`, YAML 1.2 scalars, tags, merge keys, versions and document rules, writer round trips (number spellings, unwritable IRIs) |
-| [`RdfXmlMessageLogTest`](playground/src/test/java/org/cqels/playground/messages/RdfXmlMessageLogTest.java) | 13 | inheritance and overrides, `xmlns=""`, character references, XML literals, content after the log, `rdf:version`, refusals, round trips, and the writer's read-back check (including its speed on 200 alike blank nodes and a ring of 200) |
-| [`SseMessageChannelTest`](playground/src/test/java/org/cqels/playground/messages/SseMessageChannelTest.java) | 4 | the event-stream rules, UTF-8 and CR line ends, case-insensitive media types, two clients in parallel, and a loopback run with both payload types |
+| [`RdfMessageLogTest`](playground/src/test/java/org/cqels/playground/messages/io/RdfMessageLogTest.java) | 31 | Turtle/TriG token boundaries checked against RDF4J's own parse, prefix carry, version labels, the RDF 1.2 refusals, N-Quads triple terms, writer round trips |
+| [`JsonLdMessageLogTest`](playground/src/test/java/org/cqels/playground/messages/io/JsonLdMessageLogTest.java) | 20 | NDJSON line rules, context messages, offline contexts, JSON-LD 1.1 refusals (including a property-valued `@index`), numbers typed as direct RDF4J types them and those beyond `xsd:double`, YAML 1.2 scalars, tags, merge keys, versions and document rules, writer round trips (number spellings, unwritable IRIs) |
+| [`RdfXmlMessageLogTest`](playground/src/test/java/org/cqels/playground/messages/io/RdfXmlMessageLogTest.java) | 13 | inheritance and overrides, `xmlns=""`, character references, XML literals, content after the log, `rdf:version`, refusals, round trips, and the writer's read-back check (including its speed on 200 alike blank nodes and a ring of 200) |
+| [`SseMessageChannelTest`](playground/src/test/java/org/cqels/playground/messages/io/SseMessageChannelTest.java) | 4 | the event-stream rules, UTF-8 and CR line ends, case-insensitive media types, two clients in parallel, and a loopback run with both payload types |
 
 ## 5. The worked examples
 
@@ -331,8 +333,10 @@ is 6 events, the empty heartbeat among them, and 4 `Reading` rows, the same as t
 
 ## 6. Not done yet
 
-- **RDF 1.2 triple terms, reifiers, annotations and base direction.** These are refused, not
-  read, until the engine can parse RDF 1.2
+- **RDF 1.2 reifiers, annotations and base direction, and triple terms outside N-Triples and
+  N-Quads.** Those two formats carry a triple-term object since `2.0.0-alpha.23`, through the
+  engine's codec; the codec rejects a base direction (`"x"@ar--rtl`: "literals here have none").
+  The other formats go through RDF4J 4.3.8, which predates RDF 1.2, so these are refused, not read
   ([#133](https://github.com/cqels/CQELS4J/issues/133)). For the same reason the JSON-LD
   readers are JSON-LD 1.0 processors: what 1.0 would drop is refused, and where 1.0 and 1.1 differ
   in meaning, the 1.0 meaning applies (§4.3).
@@ -344,19 +348,21 @@ is 6 events, the empty heartbeat among them, and 4 `Reading` rows, the same as t
 
 ## 7. Keeping this true
 
-[`CapabilityProbe`](playground/src/main/java/org/cqels/playground/CapabilityProbe.java)
-(`scripts/ci/capability-probe.sh`, run on every PR) checks the six engine gaps above in both
-directions, so this document and the workarounds cannot outlive a fix unnoticed:
+[`CapabilityProbe`](playground/src/main/java/org/cqels/playground/probe/CapabilityProbe.java)
+(`scripts/ci/capability-probe.sh`, run on every PR) checks the engine gaps above in both
+directions, so this document and the workarounds cannot outlive a fix unnoticed. These four
+gaps are open on `2.0.0-alpha.23`:
 
 - #126, `MESSAGE # comment` rejected by the codec. A control checks that the same log without the
   comment reads as two messages.
 - #126, a comment-only line after the last delimiter opening an empty message.
 - #126, a trailing empty message lost by `writeNQuads`.
-- #125, `GRAPH` inside `STREAM` refused.
-- #133, the codec rejecting a triple term under `VERSION "1.2-messages"`. The control is the same
-  log with an IRI object.
 - #133, the engine's Turtle parser reading `<< s p o >>` as an RDF-star quoted triple, not an RDF
   1.2 reifier.
+
+Two more were open before `2.0.0-alpha.23` and are fixed since; the probe now checks
+them as capabilities: `GRAPH ?g` inside `STREAM` reads a pushed quad's graph name (#125), and the
+codec writes a triple-term object as `<<( … )>>` and reads it back (#133).
 
 As a capability the demo relies on, the probe also checks that the codec keeps empty messages,
 scopes blank nodes per message and keeps a quad's graph name. The test classes in §4.6 run in the
