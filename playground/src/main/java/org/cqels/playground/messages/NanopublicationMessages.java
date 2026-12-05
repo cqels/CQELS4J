@@ -245,10 +245,12 @@ public class NanopublicationMessages {
     }
 
     /**
-     * A state of health as text both queries agree on. A SELECT row holds a numeric value as a
-     * {@code Double}, while a constructed message holds the literal itself, so both go through a
-     * double: 0.80 and 0.8 come out alike, a decimal too long for a double is rounded the same way
-     * on both sides, and {@code "-INF"^^xsd:double} becomes {@code -Infinity}.
+     * A state of health as text both queries agree on. A SELECT row holds a numeric value as a Java
+     * number (a {@code Double} for a decimal, float or double; a {@code Long} or {@code BigInteger}
+     * for an integer), while a constructed message holds the literal itself, so both go through a
+     * double: 0.80 and 0.8 come out alike, a decimal or integer too long for a double is rounded the
+     * same way on both sides (so the flag shows the rounded figure, not the one in the log), and
+     * {@code "-INF"^^xsd:double} becomes {@code -Infinity}.
      */
     static String number(Object value) {
         double d;
