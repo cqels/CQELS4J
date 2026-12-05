@@ -210,6 +210,7 @@ electric-vehicle fleet / vehicle-to-grid (V2G) scenario.)
 | [`VehicleSignalsCdsp`](playground/src/main/java/org/cqels/playground/cdsp/VehicleSignalsCdsp.java) | flagship COVESA [VSS](https://covesa.global/) speeding detection + `GROUP BY` / `HAVING` |
 | [`MessageLogReplay`](playground/src/main/java/org/cqels/playground/messages/MessageLogReplay.java) | W3C RSP CG [RDF Messages](https://w3c-cg.github.io/rsp/spec/messages): replay a Turtle message log (one message, one atomic element), per-message blank nodes, `[TRIPLES 1]` vs `[RANGE]` across messages, and results written back as a message log |
 | [`MessageStreamOverSse`](playground/src/main/java/org/cqels/playground/messages/MessageStreamOverSse.java) | RDF Messages over Server-Sent Events (§4.1.1): a producer serves each message as one `rdf-message` event with a JSON-LD payload; a consumer pushes each into the engine as one atomic element |
+| [`NanopublicationMessages`](playground/src/main/java/org/cqels/playground/messages/NanopublicationMessages.java) | RDF Messages that are datasets: nanopublications from a TriG message log read with `GRAPH` inside `STREAM`, and new messages emitted by a continuous `CONSTRUCT` (both alpha.23) |
 
 ---
 
@@ -301,8 +302,9 @@ It also describes what this repository adds:
 - the draft's companion test suite, run in CI.
 
 The worked examples are
-[`MessageLogReplay`](playground/src/main/java/org/cqels/playground/messages/MessageLogReplay.java) and
-[`MessageStreamOverSse`](playground/src/main/java/org/cqels/playground/messages/MessageStreamOverSse.java).
+[`MessageLogReplay`](playground/src/main/java/org/cqels/playground/messages/MessageLogReplay.java),
+[`MessageStreamOverSse`](playground/src/main/java/org/cqels/playground/messages/MessageStreamOverSse.java) and
+[`NanopublicationMessages`](playground/src/main/java/org/cqels/playground/messages/NanopublicationMessages.java).
 
 ## Query language and standards
 

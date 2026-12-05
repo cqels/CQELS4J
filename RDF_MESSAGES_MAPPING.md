@@ -12,9 +12,11 @@ marked preliminary).
 
 The worked examples are
 [`MessageLogReplay`](playground/src/main/java/org/cqels/playground/messages/MessageLogReplay.java)
-(a message log replayed from a file) and
+(a message log replayed from a file),
 [`MessageStreamOverSse`](playground/src/main/java/org/cqels/playground/messages/MessageStreamOverSse.java)
-(the same messages over Server-Sent Events).
+(the same messages over Server-Sent Events) and
+[`NanopublicationMessages`](playground/src/main/java/org/cqels/playground/messages/NanopublicationMessages.java)
+(messages that are datasets, read with `GRAPH`, and new messages emitted with `CONSTRUCT`).
 
 ## 1. What the draft defines
 
@@ -47,8 +49,8 @@ The worked examples are
 | Each message its own world | `[NOW]` and `[TRIPLES 1]` see one message at a time |
 | A profile that combines messages | A wider window (`[RANGE]`, `[TRIPLES n]`) joins and aggregates across messages. The draft allows combining when a profile says so (§1.3) but has not yet defined profiles (§3), so treating the window as that choice is this demo's reading, not the draft's |
 | Blank nodes scoped to a message | Holds when each message is parsed on its own, which both readers below do |
-| A message is a dataset | The engine keeps a quad's graph name, and since `2.0.0-alpha.23` a query reads it with `GRAPH ?g { … }` inside the `STREAM` block ([#125](https://github.com/cqels/CQELS4J/issues/125)): one element holding a quad in graph `g` and a triple in the default graph gives one row, `g` with the quad's object |
-| Producing messages (§4.4, `CONSTRUCT` results) | Since `2.0.0-alpha.23`, a continuous `CONSTRUCT` over one stream, registered with `CQELSEngine.registerConstructQuery`, emits one RDF Message per solution whose filled template is not empty ([#45](https://github.com/cqels/CQELS4J/issues/45)); a static graph pattern, a second stream or `SEQ` is refused. The demos here still write `SELECT` rows out as messages |
+| A message is a dataset | The engine keeps a quad's graph name, and since `2.0.0-alpha.23` a query reads it with `GRAPH ?g { … }` inside the `STREAM` block ([#125](https://github.com/cqels/CQELS4J/issues/125)): one element holding a quad in graph `g` and a triple in the default graph gives one row, `g` with the quad's object. `NanopublicationMessages` (§5) joins a message's graphs on their names |
+| Producing messages (§4.4, `CONSTRUCT` results) | Since `2.0.0-alpha.23`, a continuous `CONSTRUCT` over one stream, registered with `CQELSEngine.registerConstructQuery`, emits one RDF Message per solution whose filled template is not empty ([#45](https://github.com/cqels/CQELS4J/issues/45)); a static graph pattern, a second stream or `SEQ` is refused. The template has no `GRAPH`, so every emitted message is one default graph. `NanopublicationMessages` (§5) emits its messages this way; `MessageLogReplay` builds them from `SELECT` rows |
 
 ## 3. What the engine provides
 
@@ -331,6 +333,28 @@ serves the same six messages from a producer over Server-Sent Events, with JSON-
 consumer in the same process reads them as they arrive and pushes each into the engine. The result
 is 6 events, the empty heartbeat among them, and 4 `Reading` rows, the same as the replay.
 
+[`NanopublicationMessages`](playground/src/main/java/org/cqels/playground/messages/NanopublicationMessages.java)
+replays [`battery-nanopubs.trig`](playground/src/main/resources/messages/battery-nanopubs.trig), a
+TriG message log: a message describing the stream, then four nanopublications (the draft's §4.6
+use case) assessing the battery state of health of three buses. Each nanopublication is one
+message of four named graphs: a head naming the other three, the assertion, its provenance and its
+publication info. The prefix `this:` is redefined in each message, so each has graph names of its
+own. Every provenance graph also holds the uncorrected figure the battery management system
+reported, with the same predicate and the same bus as the assertion: a deliberate trap for a query
+that ignores graphs, not how a nanopublication's provenance records such a figure. Event time is each
+nanopublication's `dct:created`; every query runs over `[TRIPLES 1]`.
+
+| Step | Measured |
+|---|---|
+| Read the log | 5 messages, sizes `[1, 8, 8, 8, 8]`; the first has only the default graph, each other four named graphs |
+| `LowAnyGraph`: `?bus ex:batteryStateOfHealth ?soh` with no `GRAPH`, `FILTER(?soh < 0.80)` | 3 rows, bus 40 (0.78), bus 23 (0.79) and bus 17 (0.76): on this engine a pattern outside `GRAPH` matches every graph of the element, where SPARQL would match the default graph only (CQELS-QL_SPEC.md §4). Bus 23's 0.79 is from a provenance graph; its assertion says 0.84 |
+| `Assessment`: `GRAPH ?head` binds the assertion and provenance graph names, `GRAPH ?assertion` the value, `GRAPH ?provenance` who asserted it | 4 rows, one per nanopublication, with the asserted value only |
+| `BatteryCheck`: a continuous `CONSTRUCT` over the same pattern with `FILTER(?soh < 0.80)` | 2 messages of 3 statements, for bus 40 and bus 17, each with the event time of the arrival evaluated, which under `[TRIPLES 1]` is the nanopublication it came from; none for bus 23 |
+| The constructed messages written as a new Turtle log | read back as `[3, 3]`, the same statements |
+
+The second and fourth rows are the case for reading a message as a dataset: without `GRAPH`, a
+figure the provenance records is taken for one the nanopublication asserts.
+
 ## 6. Not done yet
 
 - **RDF 1.2 reifiers, annotations and base direction, and triple terms outside N-Triples and
@@ -364,6 +388,10 @@ Two more were open before `2.0.0-alpha.23` and are fixed since; the probe now ch
 them as capabilities: `GRAPH ?g` inside `STREAM` reads a pushed quad's graph name (#125), and the
 codec writes a triple-term object as `<<( … )>>` and reads it back (#133).
 
-As a capability the demo relies on, the probe also checks that the codec keeps empty messages,
-scopes blank nodes per message and keeps a quad's graph name. The test classes in §4.6 run in the
+As capabilities the demos rely on, the probe also checks that the codec keeps empty messages,
+scopes blank nodes per message and keeps a quad's graph name, and that a continuous `CONSTRUCT`
+over `GRAPH` blocks joined on a graph name emits one message per solution under `[TRIPLES 1]`,
+stamped with the event time of the element the solution came from. (Under a wider window the
+stamp is the event time of the arrival evaluated, so a solution from an earlier element carries a
+later time; measured, not checked by the probe.) The test classes in §4.6 run in the
 same CI job.

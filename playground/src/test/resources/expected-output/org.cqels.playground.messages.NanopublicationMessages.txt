@@ -1,0 +1,54 @@
+read /messages/battery-nanopubs.trig: 5 messages, sizes [1, 8, 8, 8, 8]
+  message 1 graphs [(default)]
+  message 2 graphs [soh-1#assertion, soh-1#head, soh-1#provenance, soh-1#pubinfo]
+  message 3 graphs [soh-2#assertion, soh-2#head, soh-2#provenance, soh-2#pubinfo]
+  message 4 graphs [soh-3#assertion, soh-3#head, soh-3#provenance, soh-3#pubinfo]
+  message 5 graphs [soh-4#assertion, soh-4#head, soh-4#provenance, soh-4#pubinfo]
+
+push message 1 (1 statements) at 2026-12-01T08:00:00Z
+
+push message 2 (8 statements) at 2026-12-01T08:00:00Z
+  [assessment] {bus=bus-17, by=depot-a-workshop, np=soh-1#np, soh=0.91}
+
+push message 3 (8 statements) at 2026-12-01T08:05:00Z
+  [low, any graph] {bus=bus-40, soh=0.78}
+  [assessment] {bus=bus-40, by=depot-b-workshop, np=soh-2#np, soh=0.78}
+  [battery check] a message of 3 statements at 2026-12-01T08:05:00Z
+
+push message 4 (8 statements) at 2026-12-01T08:10:00Z
+  [low, any graph] {bus=bus-23, soh=0.79}
+  [assessment] {bus=bus-23, by=depot-a-workshop, np=soh-3#np, soh=0.84}
+
+push message 5 (8 statements) at 2026-12-01T08:15:00Z
+  [low, any graph] {bus=bus-17, soh=0.76}
+  [assessment] {bus=bus-17, by=depot-a-workshop, np=soh-4#np, soh=0.76}
+  [battery check] a message of 3 statements at 2026-12-01T08:15:00Z
+
+below 0.80 in any graph: [bus-40 0.78 in message 3, bus-23 0.79 in message 4, bus-17 0.76 in message 5]
+asserted below 0.80:     [bus-40 0.78 in message 3, bus-17 0.76 in message 5]
+flagged only without GRAPH: [bus-23 0.79 in message 4]
+
+--- the battery checks as an RDF Message Log (Turtle) ---
+VERSION "1.2-messages"
+@prefix ex: <https://example.org/fleet/> .
+@prefix soh-2: <https://example.org/fleet/np/soh-2#> .
+@prefix soh-4: <https://example.org/fleet/np/soh-4#> .
+
+ex:bus-40 ex:needsBatteryCheck soh-2:np .
+
+soh-2:np ex:stateOfHealth "0.78"^^<http://www.w3.org/2001/XMLSchema#decimal>;
+  ex:assertedBy ex:depot-b-workshop .
+MESSAGE
+@prefix ex: <https://example.org/fleet/> .
+@prefix soh-2: <https://example.org/fleet/np/soh-2#> .
+@prefix soh-4: <https://example.org/fleet/np/soh-4#> .
+
+ex:bus-17 ex:needsBatteryCheck soh-4:np .
+
+soh-4:np ex:stateOfHealth "0.76"^^<http://www.w3.org/2001/XMLSchema#decimal>;
+  ex:assertedBy ex:depot-a-workshop .
+MESSAGE
+--- end ---
+read back: 2 messages, sizes [3, 3], the same statements
+
+Done.
