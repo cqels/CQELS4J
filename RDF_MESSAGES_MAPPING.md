@@ -390,7 +390,8 @@ codec writes a triple-term object as `<<( … )>>` and reads it back (#133).
 
 As capabilities the demos rely on, the probe also checks that the codec keeps empty messages,
 scopes blank nodes per message and keeps a quad's graph name, and that a continuous `CONSTRUCT`
-over `GRAPH` blocks joined on a graph name emits one message per solution, stamped with the
-event time of the arrival evaluated (under `[TRIPLES 1]`, the element the solution came from; under
-a wider window, a solution from an earlier element carries the later arrival's time). The test classes in §4.6 run in the
+over `GRAPH` blocks joined on a graph name emits one message per solution under `[TRIPLES 1]`,
+stamped with the event time of the element the solution came from. (Under a wider window the
+stamp is the event time of the arrival evaluated, so a solution from an earlier element carries a
+later time; measured, not checked by the probe.) The test classes in §4.6 run in the
 same CI job.

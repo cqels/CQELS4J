@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeSet;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.cqels.engine.CQELSEngine;
 import org.cqels.engine.DataStream;
@@ -66,10 +67,12 @@ import org.eclipse.rdf4j.rio.RDFFormat;
  *
  * <p>What the engine does not do here, as measured on {@code 2.0.0-alpha.23}: a {@code CONSTRUCT}
  * template has no {@code GRAPH}, so every emitted message is a single default graph (a
- * {@code GRAPH} in the template is a syntax error); {@code GRAPH} and {@code CONSTRUCT} each run
- * on one stream with no static graph pattern; and a blank node in the template gets a new random
- * label per solution, which is why the template here uses only IRIs and literals. See
- * {@code CQELS-QL_SPEC.md} §4 and §9.
+ * {@code GRAPH} in the template is a syntax error); and {@code GRAPH} and {@code CONSTRUCT} each
+ * run on one stream with no static graph pattern. See {@code CQELS-QL_SPEC.md} §4 and §9.
+ *
+ * <p>The template uses only IRIs and literals for a different reason. A blank node in a template
+ * gets a new blank node per solution, as SPARQL's {@code CONSTRUCT} specifies, but its label
+ * differs from run to run, and {@code DemoOutputTest} compares this demo's output exactly.
  *
  * <p>Run: {@code mvn -q compile exec:java -Dexec.mainClass=org.cqels.playground.messages.NanopublicationMessages}
  */
@@ -108,7 +111,11 @@ public class NanopublicationMessages {
         }
 
         List<GraphStreamElement> checks = Collections.synchronizedList(new ArrayList<>());
+        // what each query flagged, as "bus in message n": results arrive within push, so the
+        // message being pushed is the one the result came from
+        AtomicInteger current = new AtomicInteger();
         List<String> lowAnyGraph = Collections.synchronizedList(new ArrayList<>());
+        List<String> asserted = Collections.synchronizedList(new ArrayList<>());
 
         try (CQELSEngine engine = CQELSEngine.builder()
                 .id("nanopublication-messages")
@@ -127,7 +134,7 @@ public class NanopublicationMessages {
                       FILTER(?soh < 0.80)
                     }
                     """, row -> {
-                        lowAnyGraph.add(brief(row.get("bus")));
+                        lowAnyGraph.add(brief(row.get("bus")) + " in message " + current.get());
                         System.out.println("  [low, any graph] " + brief(row));
                     });
 
@@ -156,6 +163,9 @@ public class NanopublicationMessages {
                     }
                     """, element -> {
                         checks.add(element);
+                        element.getStatements().stream()
+                                .filter(st -> st.getPredicate().getLocalName().equals("needsBatteryCheck"))
+                                .forEach(st -> asserted.add(brief(st.getSubject()) + " in message " + current.get()));
                         System.out.println("  [battery check] a message of " + element.getStatements().size()
                                 + " statements at " + Instant.ofEpochMilli(element.getTimestamp()));
                     });
@@ -166,7 +176,7 @@ public class NanopublicationMessages {
                     .flatMap(Optional::stream).findFirst().orElse(0L);
             int n = 0;
             for (List<Statement> message : messages) {
-                n++;
+                current.set(++n);
                 eventTime = created(message).orElse(eventTime);
                 System.out.println("\npush message " + n + " (" + message.size() + " statements) at "
                         + Instant.ofEpochMilli(eventTime));
@@ -174,17 +184,10 @@ public class NanopublicationMessages {
             }
         }
 
-        List<String> checked = new ArrayList<>();
-        synchronized (checks) {
-            for (GraphStreamElement element : checks) {
-                element.getStatements().stream()
-                        .filter(st -> st.getPredicate().getLocalName().equals("needsBatteryCheck"))
-                        .forEach(st -> checked.add(brief(st.getSubject())));
-            }
-        }
         List<String> onlyWithoutGraph = new ArrayList<>(lowAnyGraph);
-        onlyWithoutGraph.removeAll(checked);
-        System.out.println("\nbelow 0.80 in any graph: " + lowAnyGraph + "; asserted below 0.80: " + checked);
+        onlyWithoutGraph.removeAll(asserted);
+        System.out.println("\nbelow 0.80 in any graph: " + lowAnyGraph);
+        System.out.println("asserted below 0.80:     " + asserted);
         System.out.println("flagged only without GRAPH: " + onlyWithoutGraph);
 
         // 5 — the constructed messages as an RDF Message Log
