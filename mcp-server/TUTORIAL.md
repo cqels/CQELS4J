@@ -58,6 +58,10 @@ and asks before each call. To stop the prompts for this server, add `"mcp__cqels
 A session loads MCP servers when it starts, so a session that was already open does not see a
 server added later. Start a new session, or reconnect the server from `/mcp`.
 
+Each launch starts from a fresh copy of the seeded world and deletes it when the server stops. To
+keep what you store from one session to the next, register the server with
+`CQELS_FLEET_STORE_DIR` now (§4) rather than later.
+
 ### Claude Desktop
 
 Add the server to `claude_desktop_config.json` (on macOS in
@@ -133,10 +137,12 @@ watch and what to send. Three habits give the same answers as the demos:
   below all happened on 2026-12-06 in UTC, so a time like 09:05:01 means 2026-12-06T09:05:01Z.
   Tell Claude the date too, or it picks one, and timestamps in the results then differ from the
   ones shown here.
-- **Drain again if a drain comes back empty.** A push returns as soon as the server accepts it,
-  and the results follow a moment later, so a drain sent straight after a push can return `[]`.
-  Rule programs (§3.8) take longest. Claude usually waits and drains again; if it doesn't, ask it
-  to.
+- **Keep draining until the results stop coming.** A push returns as soon as the server accepts
+  it, and the results follow over the next moments. Each drain returns only the rows that have
+  arrived since the previous one, so a drain sent straight after a push can return `[]`, or only
+  part of the answer. Rule programs (§3.8) take longest. Collect the rows of every drain, and
+  drain again until a drain a second or two later brings nothing new. Claude usually does this;
+  if it stops early, ask it to drain again.
 - **Send numbers as typed literals.** A number pushed through the `facts` form is a string, and
   `FILTER(?soc < 20)` silently drops it. Claude usually sends a typed value through the `nquads`
   form, `"18.5"^^xsd:decimal`; if a numeric filter returns nothing, ask it to.
@@ -415,8 +421,9 @@ Two details come from the demo:
 | `rl-needs-charge` | EV-3K8 (42 < 50), then EV-7Q2 (28 < 35) |
 | `rl-at-risk` | EV-7Q2 only: EV-3K8 needs charge, but it is charging |
 
-These are the same derivations the demo prints. Each push starts a solve, and the rows take a
-second or two to arrive, so drain again if the first drain is empty.
+These are the same derivations the demo prints. Each push starts a solve, and the rows arrive
+over a second or two, one drain at a time. A first drain can be empty or hold EV-3K8 alone, so
+drain until both rows are in (§2).
 
 ### 3.9 RDFS reasoning
 
@@ -456,8 +463,12 @@ These tools have no playground demo; they are the agent-memory side of the serve
 | *"Save a procedure 'vehicle-profile' that returns a vehicle's driver, route and reserve, with the vehicle id as a parameter."* | `save_procedure`, kind `sparql`, body with `{{vehicle}}` | `Saved procedure 'vehicle-profile' (sparql)`. |
 | *"Run vehicle-profile for EV-9TZ."* | `run_procedure` with `params: {"vehicle": "EV-9TZ"}` | `{"driver": "Carol", "route": "Route-B", "reserve": "20"}` |
 
-A saved procedure of kind `cqelsql` or `cypher` runs a one-shot snapshot query. A procedure of
-kind `cep` registers a standing CEP query under the id `proc:<name>`.
+What a run does depends on the procedure's kind:
+
+- **`sparql`** reads a snapshot of the stored graph, as above.
+- **`cqelsql` and `cypher`** register a temporary continuous query. It collects the stream's
+  recent history and whatever arrives over the next few seconds, then unregisters itself.
+- **`cep`** registers a standing CEP query under the id `proc:<name>`.
 
 ## 4. Control the session
 
@@ -476,7 +487,9 @@ gives you the original 43-triple world. In Claude Code, reconnect `cqels-fleet` 
 Claude Desktop, restart the app.
 
 **Keep what you stored.** Set `CQELS_FLEET_STORE_DIR` and facts and saved procedures survive
-restarts:
+restarts. Set it **before** you start storing. The temporary store is deleted when the server
+stops, so switching a session over to `CQELS_FLEET_STORE_DIR` later starts from the seed again,
+without what you stored or saved before.
 
 In Claude Code, replace the registration from §1. `claude mcp add` refuses a name that already
 exists, so remove it first. From `mcp-server/`:
