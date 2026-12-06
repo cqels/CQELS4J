@@ -129,7 +129,14 @@ watch and what to send. Three habits give the same answers as the demos:
 - **Register before you push.** A query registered later still replays the stream's recent
   history, but a CEP query does not, so a CEP query registered after its events matches nothing.
 - **Give every reading an event time**, for example *"one second apart from 09:00:00Z"*. Windows
-  and sequences follow event time; without one, the server uses its own clock.
+  and sequences follow event time; without one, the server uses its own clock. The examples
+  below all happened on 2026-12-06 in UTC, so a time like 09:05:01 means 2026-12-06T09:05:01Z.
+  Tell Claude the date too, or it picks one, and timestamps in the results then differ from the
+  ones shown here.
+- **Drain again if a drain comes back empty.** A push returns as soon as the server accepts it,
+  and the results follow a moment later, so a drain sent straight after a push can return `[]`.
+  Rule programs (§3.8) take longest. Claude usually waits and drains again; if it doesn't, ask it
+  to.
 - **Send numbers as typed literals.** A number pushed through the `facts` form is a string, and
   `FILTER(?soc < 20)` silently drops it. Claude usually sends a typed value through the `nquads`
   form, `"18.5"^^xsd:decimal`; if a numeric filter returns nothing, ask it to.
@@ -150,6 +157,7 @@ PREFIX vss:   <https://covesa.global/vss#>
 PREFIX fleet: <https://covesa.global/fleet#>
 PREFIX svc:   <https://covesa.global/service#>
 PREFIX ex:    <https://example.org/fleet/>
+PREFIX vsso:  <https://github.com/w3c/vsso-core#>
 ```
 
 ## 3. The use cases
@@ -268,7 +276,8 @@ playground README's "Reading the output" note explains why some query shapes rep
 Mirrors [`ComplexEventPattern`](../playground/src/main/java/org/cqels/playground/cep/ComplexEventPattern.java).
 
 > Register a CEP query on a stream "events": a SpeedDropEvent followed by a SpeedSpikeEvent
-> within 30 seconds. Then push a spike at 09:05:00, a drop at 09:05:01 and a spike at 09:05:02.
+> within 30 seconds. Then push a spike at 2026-12-06T09:05:00Z, a drop at 09:05:01 and a spike at
+> 09:05:02.
 
 Claude registers with `cep: true` **before** pushing:
 
@@ -406,7 +415,8 @@ Two details come from the demo:
 | `rl-needs-charge` | EV-3K8 (42 < 50), then EV-7Q2 (28 < 35) |
 | `rl-at-risk` | EV-7Q2 only: EV-3K8 needs charge, but it is charging |
 
-These are the same derivations the demo prints.
+These are the same derivations the demo prints. Each push starts a solve, and the rows take a
+second or two to arrive, so drain again if the first drain is empty.
 
 ### 3.9 RDFS reasoning
 
@@ -421,7 +431,12 @@ Claude makes these calls:
 1. `store_memory` with `graph: "cqels://memory/schema"` for the axiom.
 2. `store_memory` for the new vehicle.
 3. `register_reasoning` with `profile: "RDFS_FULL"`.
-4. `recall_memory` with the pattern `?v rdf:type vsso:Vehicle` and `entail: true`.
+4. `recall_memory` with `entail: true` and the pattern
+   `{"predicate": "http://www.w3.org/1999/02/22-rdf-syntax-ns#type", "object": "https://github.com/w3c/vsso-core#Vehicle"}`.
+
+The structured tool arguments take full IRIs. A prefixed name such as `vsso:Vehicle` there is
+taken literally, not expanded, so it does not match the seeded vehicles. Prefixes work only
+inside query text that declares them.
 
 The recall returns four vehicles: the three seeded ones and EV-5XR, which is a vehicle only by
 inference.
@@ -437,7 +452,7 @@ These tools have no playground demo; they are the agent-memory side of the serve
 | Prompt | Tool | Result |
 |---|---|---|
 | *"What do you know about routes?"* | `recall_memory` with `text: "Route"` | The three `svc:route` facts, found by text search over the seed. |
-| *"Remember that EV-3K8 plugged in at Depot North at 09:10:02Z."* | `record_event` | `Recorded event at 2026-12-06T09:10:02Z`. `recall_episodes` with `entity` set to EV-3K8 returns it. |
+| *"Remember that EV-3K8 plugged in at Depot North at 2026-12-06T09:10:02Z."* | `record_event` | `Recorded event at 2026-12-06T09:10:02Z`. `recall_episodes` with `entity` set to EV-3K8 returns it. |
 | *"Save a procedure 'vehicle-profile' that returns a vehicle's driver, route and reserve, with the vehicle id as a parameter."* | `save_procedure`, kind `sparql`, body with `{{vehicle}}` | `Saved procedure 'vehicle-profile' (sparql)`. |
 | *"Run vehicle-profile for EV-9TZ."* | `run_procedure` with `params: {"vehicle": "EV-9TZ"}` | `{"driver": "Carol", "route": "Route-B", "reserve": "20"}` |
 
@@ -463,9 +478,19 @@ Claude Desktop, restart the app.
 **Keep what you stored.** Set `CQELS_FLEET_STORE_DIR` and facts and saved procedures survive
 restarts:
 
+In Claude Code, replace the registration from §1. `claude mcp add` refuses a name that already
+exists, so remove it first. From `mcp-server/`:
+
+```bash
+claude mcp remove cqels-fleet
+```
+
 ```bash
 claude mcp add cqels-fleet -e CQELS_FLEET_STORE_DIR="$HOME/.cqels-fleet" -- java -jar "$PWD/target/cqels-mcp-server.jar"
 ```
+
+Then reconnect it from `/mcp`. In Claude Desktop, add `"env": {"CQELS_FLEET_STORE_DIR":
+"/absolute/path/to/store"}` to the server's entry and restart the app.
 
 Registered stream queries and their window state do not survive a restart; register them again.
 
@@ -511,18 +536,18 @@ Some demos use Java APIs that the MCP tools do not expose:
 | A `[SLIDE … STEP …]` query returns `[]` | No window has closed yet. Push a reading whose event time is past the window's end (§3.3). |
 | The same row appears many times | The query is rolling, and re-reports on each arrival. Read the last rows, or use a tumbling window (§3.3). |
 | A registration is refused | The message names the shape it refuses and how to rewrite it. Ask Claude to rewrite the query rather than retry it. |
-| Claude still sees the old behaviour after a rebuild | A running server keeps the jar it started with. Reconnect the server (`/mcp` in Claude Code). |
-| The server stops answering, with no error in its log | Its jar was overwritten in place while it ran. See the note below, then reconnect. |
+| The server stops answering after a rebuild, with no error in its log | The rebuild rewrote the jar it was running from. See the note below, then reconnect. |
 | Claude does not see the server | The session started before the server was added. Start a new session, or reconnect from `/mcp`. |
 
-**Replacing the jar under a running server.** `mvn package` writes a new
-`target/cqels-mcp-server.jar` file, so a server started from it keeps running the version it
-started with until you reconnect it. Overwriting the file in place is different: `cp new.jar
-installed.jar` rewrites the file the running server still reads its classes from. The server can
-then stop answering without logging an error, and Claude waits until its tool timeout.
+**Rebuilding under a running server.** A running server keeps reading classes from its jar.
+A rebuild that compiles anything first writes `target/cqels-mcp-server.jar` in place, and only
+then replaces it with the full jar. `cp new.jar installed.jar` also overwrites in place. Either
+way, a server running from that file can stop answering without logging an error, and Claude
+waits until its tool timeout. Reconnect the server after every rebuild.
 
-If you install the jar elsewhere, copy the new one beside the old one and rename it over the old
-one: a running server keeps the old file, and only new launches read the new one.
+To rebuild without disturbing a running server, register an installed copy of the jar instead of
+`target/`. Replace the copy by copying the new jar beside it and renaming it over the old one. A
+running server keeps the old file, and only new launches read the new one.
 
 ```bash
 cp target/cqels-mcp-server.jar ~/.local/share/cqels-mcp/cqels-mcp-server.jar.new
