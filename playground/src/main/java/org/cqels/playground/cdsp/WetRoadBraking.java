@@ -87,7 +87,7 @@ public class WetRoadBraking {
         Fleet.pushAt(telemetry, reading, Fleet.VSS + "ReadingTimestamp", seq, t);
         Fleet.pushAt(telemetry, reading, Fleet.SPEED, speedKmh, t);
         Fleet.pushAt(telemetry, reading, Fleet.VSS + "Exterior.IsRaining", isRaining, t);
-        System.out.println("push: " + vehicle.substring(vehicle.lastIndexOf('/') + 1)
+        System.out.println("push: " + Fleet.shortId(vehicle)
                 + " speed=" + speedKmh + " rain=" + isRaining);
     }
 }

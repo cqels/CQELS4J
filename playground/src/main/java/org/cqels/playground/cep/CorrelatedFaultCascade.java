@@ -123,11 +123,7 @@ public class CorrelatedFaultCascade {
         stream.push(List.of(
                 VF.createStatement(event, VF.createIRI(HAS_ALERT), VF.createIRI(alertType)),
                 VF.createStatement(event, VF.createIRI(VEHICLE), VF.createIRI(vehicle))), timestamp);
-        System.out.println("push: " + shortId(vehicle) + " "
+        System.out.println("push: " + Fleet.shortId(vehicle) + " "
                 + alertType.substring(Fleet.FLEET.length()));
-    }
-
-    private static String shortId(String iri) {
-        return iri.substring(iri.lastIndexOf('/') + 1);
     }
 }

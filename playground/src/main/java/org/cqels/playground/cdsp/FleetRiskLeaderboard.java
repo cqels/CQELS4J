@@ -82,7 +82,7 @@ public class FleetRiskLeaderboard {
         Fleet.pushTripleAt(telemetry, reading, Fleet.VSS + "Vehicle", vehicle, t);
         Fleet.pushAt(telemetry, reading, Fleet.SPEED, speedKmh, t);
         Fleet.pushAt(telemetry, reading, Fleet.STEERING, steeringDeg, t);
-        System.out.println("push: " + vehicle.substring(vehicle.lastIndexOf('/') + 1)
+        System.out.println("push: " + Fleet.shortId(vehicle)
                 + " speed=" + speedKmh + " angle=" + steeringDeg);
     }
 }
