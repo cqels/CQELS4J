@@ -449,8 +449,9 @@ The recall returns four vehicles: the three seeded ones and EV-5XR, which is a v
 inference.
 
 A plain SPARQL `query` still returns three, because it reads only asserted triples. The one-shot
-`reason` tool returns the whole entailment closure: 528 statements here, mostly RDFS axioms. Use
-`register_reasoning` with `entail: true` recall to ask about one pattern.
+`reason` tool returns the inferred statements only: 528 here, mostly RDFS axioms, with EV-5XR's
+vehicle membership among them. Pass `includeAsserted: true` to get the asserted ones as well. To
+ask about one pattern, use `register_reasoning` and recall with `entail: true`, as above.
 
 ### 3.10 Memory, episodes and procedures
 
@@ -467,7 +468,10 @@ What a run does depends on the procedure's kind:
 
 - **`sparql`** reads a snapshot of the stored graph, as above.
 - **`cqelsql` and `cypher`** register a temporary continuous query. It collects the stream's
-  recent history and whatever arrives over the next few seconds, then unregisters itself.
+  recent history and what arrives next, then unregisters itself. It stops at five seconds, at its
+  row limit, or once it has rows and half a second passes without a new one, whichever comes
+  first. So a run can miss events pushed a second later. To catch every later event, register
+  the query with `register_stream_query` instead.
 - **`cep`** registers a standing CEP query under the id `proc:<name>`.
 
 ## 4. Control the session
@@ -482,9 +486,11 @@ What a run does depends on the procedure's kind:
 | stop a query | *"forget the low-battery query"* | `forget_stream_query` |
 | remove a stream | *"remove the speeds stream"* | `remove_stream`, which fails while a query, invariant or rule program still reads it |
 
-**Start over.** Each launch seeds a fresh store in a temporary directory, so restarting the server
-gives you the original 43-triple world. In Claude Code, reconnect `cqels-fleet` from `/mcp`; in
-Claude Desktop, restart the app.
+**Start over.** Without `CQELS_FLEET_STORE_DIR`, each launch seeds a fresh store in a temporary
+directory, so restarting the server gives you the original 43-triple world. In Claude Code,
+reconnect `cqels-fleet` from `/mcp`; in Claude Desktop, restart the app. With
+`CQELS_FLEET_STORE_DIR` set, a restart keeps what you stored. To start over then, point it at a
+new, empty directory, or delete the directory's contents while the server is stopped.
 
 **Keep what you stored.** Set `CQELS_FLEET_STORE_DIR` and facts and saved procedures survive
 restarts. Set it **before** you start storing. The temporary store is deleted when the server
@@ -558,13 +564,24 @@ then replaces it with the full jar. `cp new.jar installed.jar` also overwrites i
 way, a server running from that file can stop answering without logging an error, and Claude
 waits until its tool timeout. Reconnect the server after every rebuild.
 
-To rebuild without disturbing a running server, register an installed copy of the jar instead of
-`target/`. Replace the copy by copying the new jar beside it and renaming it over the old one. A
-running server keeps the old file, and only new launches read the new one.
+Renaming a new jar over the old one is not safe either. The running server can read resource
+files from the new jar while still using the old classes. To keep a server running across a
+rebuild, install each build under its own file name, such as `cqels-mcp-server-2026-12-07.jar`.
+Register the new name, then reconnect when you are ready. The running server's file is never
+touched.
+
+For example, from `mcp-server/` after a build:
 
 ```bash
-cp target/cqels-mcp-server.jar ~/.local/share/cqels-mcp/cqels-mcp-server.jar.new
-mv -f ~/.local/share/cqels-mcp/cqels-mcp-server.jar.new ~/.local/share/cqels-mcp/cqels-mcp-server.jar
+mkdir -p ~/.local/share/cqels-mcp && cp target/cqels-mcp-server.jar ~/.local/share/cqels-mcp/cqels-mcp-server-2026-12-07.jar
+```
+
+```bash
+claude mcp remove cqels-fleet
+```
+
+```bash
+claude mcp add cqels-fleet -- java -jar ~/.local/share/cqels-mcp/cqels-mcp-server-2026-12-07.jar
 ```
 
 For the full tool list, the remote (HTTP) setup and other MCP clients, see
