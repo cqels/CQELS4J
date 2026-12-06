@@ -584,6 +584,15 @@ claude mcp remove cqels-fleet
 claude mcp add cqels-fleet -- java -jar ~/.local/share/cqels-mcp/cqels-mcp-server-2026-12-07.jar
 ```
 
+`claude mcp remove` drops the whole entry, including its environment and scope. If you
+registered the server with `CQELS_FLEET_STORE_DIR` (§4) or with `-s user` / `-s project`, check
+the entry first with `claude mcp get cqels-fleet`. Pass the same options again, or the new entry
+quietly falls back to a temporary store:
+
+```bash
+claude mcp add cqels-fleet -e CQELS_FLEET_STORE_DIR="$HOME/.cqels-fleet" -- java -jar ~/.local/share/cqels-mcp/cqels-mcp-server-2026-12-07.jar
+```
+
 For the full tool list, the remote (HTTP) setup and other MCP clients, see
 [README.md](README.md). For the query language, ask Claude to read the server's
 `cqels://docs/cqelsql` and `cqels://docs/cep` resources, or see
