@@ -173,7 +173,7 @@ public final class SparqlEndpointLauncher {
         try {
             if (seedFleet) {
                 int n = FleetSeed.seed(engine.getRepository());
-                log.info("seeded {} fleet facts into <{}>", n, FleetSeed.LONGTERM_GRAPH);
+                log.info("fleet seed changed <{}> by {} facts", FleetSeed.LONGTERM_GRAPH, n);
             }
             engine.start();
             server = startServer(engine, host, port, options, maxThreads, virtualThreads);

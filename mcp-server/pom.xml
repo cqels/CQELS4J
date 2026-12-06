@@ -31,6 +31,13 @@
             <artifactId>cqels-mcp</artifactId>
             <version>${cqels.version}</version>
         </dependency>
+
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <version>5.10.2</version>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <!-- Served anonymously: no account, no token, no ~/.m2/settings.xml. -->
@@ -53,6 +60,11 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
                 <version>3.13.0</version>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <version>3.2.5</version>
             </plugin>
             <!-- Build a single runnable jar so an MCP client can launch `java -jar …`. -->
             <plugin>

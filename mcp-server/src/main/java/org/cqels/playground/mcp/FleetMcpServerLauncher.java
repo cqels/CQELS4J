@@ -95,6 +95,9 @@ public final class FleetMcpServerLauncher {
     private static final String STATION1 = CHARGING + "station/depot-north";
     private static final String STATION2 = CHARGING + "station/city-west";
 
+    /** The highway area seeds wrote before cqels/CQELS4J#145: outside CRS84, so no point was ever in it. */
+    static final String LEGACY_HIGHWAY_AREA = "POLYGON((100 100, 200 100, 200 200, 100 200, 100 100))";
+
     /**
      * The server's long-term memory graph — where {@code store_memory} puts durable facts and
      * where {@code recall_memory} pattern recall reads. Seeding here makes the fleet world
@@ -147,8 +150,8 @@ public final class FleetMcpServerLauncher {
             // 4. Reopens the seeded store, wires the full tool/resource/prompt surface, starts
             //    the engine, and begins serving stdio on the SDK's own threads — then returns.
             server.start();
-            logger.info("CQELS fleet MCP server is running (stdio); {} V2G world facts seeded "
-                    + "into {} at '{}'{}", seeded, LONGTERM_GRAPH, storeDir,
+            logger.info("CQELS fleet MCP server is running (stdio); seeding changed {} by {} facts "
+                    + "at '{}'{}", LONGTERM_GRAPH, seeded, storeDir,
                     ephemeral ? " (per-launch temp store; set " + ENV_STORE_DIR + " to persist)" : "");
 
             // Park main: the server runs on its own threads until the client signals us.
@@ -170,8 +173,9 @@ public final class FleetMcpServerLauncher {
      * types, fleet/driver/depot assignments, charging stations, geofenced zones with speed
      * limits, a traffic sensor, and signal→QUDT unit facts. The repository is shut down before
      * returning, releasing the NativeStore directory lock so the server can open the same path.
-     * Adding is idempotent (RDF set semantics), so re-seeding a kept store is harmless. Returns
-     * the number of facts newly written.
+     * Adding is idempotent (RDF set semantics), so re-seeding a kept store is harmless; the one
+     * fact a kept store may hold from an earlier seed, {@link #LEGACY_HIGHWAY_AREA}, is removed
+     * first. Returns the net change in the graph's size.
      */
     static int seedFleetWorld(Path storeDir) {
         Repository repo = new SailRepository(new NativeStore(storeDir.toFile()));
@@ -199,10 +203,16 @@ public final class FleetMcpServerLauncher {
                 station(conn, graph, STATION1, "Depot North", 150, "POINT(2 2)");
                 station(conn, graph, STATION2, "City West", 50, "POINT(20 20)");
 
-                // geofenced zones: speed limit (km/h) + WKT area
+                // geofenced zones: speed limit (km/h) + WKT area. WKT is "longitude latitude" in degrees
+                // (CRS84). Against a polygon past ±180 / ±90, geof:sfWithin is a type error (unbound), so a
+                // FILTER on it drops every row; see CQELS-QL_SPEC.md §9, "Silently unbound".
+                // A store kept with CQELS_FLEET_STORE_DIR may hold the area earlier seeds gave the
+                // highway, latitudes 100-200; adding never replaces it, so remove that exact fact.
+                conn.remove(VF.createIRI(ZONE + "highway"), VF.createIRI(EX + "area"),
+                        VF.createLiteral(LEGACY_HIGHWAY_AREA, VF.createIRI(GEO_WKT)), graph);
                 zone(conn, graph, ZONE + "depot", 20, "POLYGON((0 0, 10 0, 10 10, 0 10, 0 0))");
                 zone(conn, graph, ZONE + "school", 30, "POLYGON((0 0, 10 0, 10 10, 0 10, 0 0))");
-                zone(conn, graph, ZONE + "highway", 130, "POLYGON((100 100, 200 100, 200 200, 100 200, 100 100))");
+                zone(conn, graph, ZONE + "highway", 130, "POLYGON((30 0, 90 0, 90 2, 30 2, 30 0))");
 
                 // a traffic sensor reporting congestion on the depot approach
                 conn.add(VF.createIRI(TRAFFIC + "sensor/approach-1"),
