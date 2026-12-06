@@ -237,6 +237,9 @@ ontology-aware and point-in-time recall, stream watches, durable storage, and pe
 > reserve." → `watch_invariant` with a SHACL shape, or `register_rules` with an ASP program —
 > then every pushed observation is checked continuously.
 
+[TUTORIAL.md](TUTORIAL.md) walks through ten of the playground's use cases this way, each with
+its prompt, the tool calls Claude makes and the measured result.
+
 ## Extending it
 
 The launcher is deliberately small — the embedding API is two classes from

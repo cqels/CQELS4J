@@ -236,7 +236,8 @@ mvn -q package          # -> target/cqels-mcp-server.jar
 
 Then point your MCP client at `java -jar …/cqels-mcp-server.jar` — see
 [`mcp-server/README.md`](mcp-server/README.md) for the Claude Desktop configuration and a
-smoke test.
+smoke test. [`mcp-server/TUTORIAL.md`](mcp-server/TUTORIAL.md) runs the playground's use cases
+from Claude Code or Claude Desktop, one prompt at a time.
 
 ---
 
