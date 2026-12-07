@@ -5,8 +5,9 @@ engine — from a one-line filter through windows, joins, the SPARQL algebra, CE
 Cypher dialect, to standard-vocabulary (W3C SOSA/SSN, VSSo, COVESA VSS) scenarios. Each is a
 `main()` you can run directly.
 
-To run the same use cases by asking Claude instead of writing Java, see
-[`mcp-server/TUTORIAL.md`](../mcp-server/TUTORIAL.md).
+To run the same use cases by asking Claude instead of writing Java, start with
+[`mcp-server/VIBE_TUTORIAL.md`](../mcp-server/VIBE_TUTORIAL.md), which uses plain-language prompts
+only. [`mcp-server/TUTORIAL.md`](../mcp-server/TUTORIAL.md) shows the exact tool calls and results.
 
 ## One coherent world: a smart EV fleet / V2G depot
 

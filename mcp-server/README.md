@@ -239,6 +239,7 @@ ontology-aware and point-in-time recall, stream watches, durable storage, and pe
 
 [TUTORIAL.md](TUTORIAL.md) walks through ten of the playground's use cases this way, each with
 its prompt, the tool calls Claude makes and the measured result.
+[VIBE_TUTORIAL.md](VIBE_TUTORIAL.md) covers the same use cases in plain-language prompts only.
 
 ## Extending it
 

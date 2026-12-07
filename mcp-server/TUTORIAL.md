@@ -1,5 +1,8 @@
 # Tutorial: drive the playground from Claude through MCP
 
+> Prefer to just chat? [VIBE_TUTORIAL.md](VIBE_TUTORIAL.md) covers the same ground in
+> plain-language prompts, without the queries and tool calls.
+
 The [`playground/`](../playground/) demos are Java programs. Each one starts a CQELS engine,
 registers a query, pushes a few readings from the EV-fleet world and prints what comes out.
 This module's MCP server gives Claude the same engine with the same fleet world already loaded.
