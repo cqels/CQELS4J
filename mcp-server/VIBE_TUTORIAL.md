@@ -237,7 +237,14 @@ You've seen the basics. Now change things and see what happens:
 
 ## A few things Claude can't do here
 
-The MCP server doesn't cover every playground demo. A stream query can't build new graphs
-(CONSTRUCT); there's no distance function such as haversine, no RETE rules and no truth
-maintenance; and it reads only N-Quads. For those, ask Claude to run the Java demo instead
-(step 11). The [reference tutorial](TUTORIAL.md#6-what-does-not-carry-over) has the details.
+The MCP server doesn't cover every playground demo:
+
+- A stream query can't build new graphs (CONSTRUCT).
+- The extra functions of the `ChargerRangeFilter` demo, such as haversine distance, aren't in the
+  server. The standard GeoSPARQL distance (`geof:distance`) works.
+- There are no RETE rules and no truth maintenance.
+- Replaying a whole message log in Turtle, TriG, JSON-LD or SSE, as the `MessageLogReplay` and
+  `MessageStreamOverSse` demos do, doesn't carry over. Claude sends readings one by one instead.
+
+For those, ask Claude to run the Java demo instead (step 11). The
+[reference tutorial](TUTORIAL.md#6-what-does-not-carry-over) has the details.
