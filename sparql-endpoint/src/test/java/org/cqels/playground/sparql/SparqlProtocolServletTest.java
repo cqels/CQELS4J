@@ -2126,6 +2126,39 @@ class SparqlProtocolServletTest {
         }
     }
 
+    /**
+     * A repository that refuses SERVICE keeps refusing: start-up with federation on fails. The
+     * launcher sets RDF4J's resolver on the repository it owns, and SERVICE then runs with its limits.
+     */
+    @Test
+    void aRefusingRepositoryFederatesOnlyOnceRdf4jsResolverIsSetOnIt() throws Exception {
+        var remote = serve(java.util.Map.of("/fast", respond(200, "application/sparql-results+json",
+                "{\"head\":{\"vars\":[]},\"results\":{\"bindings\":[]}}", 0)));
+        CQELSEngine engine = CQELSEngine.builder().id("t-" + System.nanoTime()).withMemoryStore().build();
+        engine.start();
+        try {
+            ((org.eclipse.rdf4j.repository.sail.SailRepository) engine.getRepository()).setFederatedServiceResolver(url -> {
+                throw new org.eclipse.rdf4j.query.QueryEvaluationException("SERVICE refused");
+            });
+            assertThrows(IllegalStateException.class,
+                    () -> SparqlEndpointLauncher.startServer(engine, "127.0.0.1", 0, federated(), 64, false));
+
+            SparqlEndpointLauncher.useRdf4jService(engine.getRepository());
+            Server server = SparqlEndpointLauncher.startServer(engine, "127.0.0.1", 0, federated(), 64, false);
+            try {
+                assertTrue(SparqlEndpointLauncher.outboundLimited(engine.getRepository()));
+                String url = "http://127.0.0.1:" + ((ServerConnector) server.getConnectors()[0]).getLocalPort() + "/sparql";
+                var answer = get(url, "SELECT * WHERE { SERVICE <" + base(remote) + "/fast> { ?s ?p ?o } }", null);
+                assertEquals(200, answer.statusCode(), answer.body());
+            } finally {
+                server.stop();
+            }
+        } finally {
+            engine.close();
+            remote.stop(0);
+        }
+    }
+
     /** Apache resolves names before abort() can reach anything: a stalled lookup outlived the deadline. */
     @Test
     void aStalledNameLookupEndsAtTheDeadline() throws Exception {
