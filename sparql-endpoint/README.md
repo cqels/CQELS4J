@@ -584,10 +584,12 @@ gives `SERVICE` its deadline, its refusal of XML answers (see *Security*) and it
 (the shorter overloads hold it to `public`); `startServer` does this for you, and refuses to start when the
 repository's `SERVICE` client cannot be replaced. That is the case when the repository's resolver
 refuses `SERVICE`. If that refusal is yours to lift, first set RDF4J's resolver with
-`((SailRepository) engine.getRepository()).setFederatedServiceResolver(new SPARQLServiceResolver())`,
-as the launcher does on its own repository. Until `limitOutboundRequests` has run, the servlet answers any
-`SERVICE` with `503`, rather than run it without those limits. `LOAD` needs nothing: the
-servlet performs it itself.
+`((SailRepository) engine.getRepository()).setFederatedServiceResolver(new BudgetedServiceResolver())`,
+as the launcher does on its own repository. It is RDF4J's `SPARQLServiceResolver` with one addition:
+RDF4J 5 makes a join's `SERVICE` requests on another thread, and this one takes the query's limits
+there. On RDF4J 5, `limitOutboundRequests` refuses any other resolver. Until
+`limitOutboundRequests` has run, the servlet answers any `SERVICE` with `503`, rather than run it
+without those limits. `LOAD` needs nothing: the servlet performs it itself.
 
 To serve [the metadata graph](#the-metadata-graph), pass a third argument,
 `EngineMetadata.of(engine)`: `new SparqlProtocolServlet(engine::getRepository, options,

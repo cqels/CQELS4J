@@ -3363,6 +3363,58 @@ class SparqlProtocolServletTest {
         }
     }
 
+    /**
+     * RDF4J 5 runs a join's SERVICE batches on another thread, where the query's limits were not
+     * found and so not applied. The services of BudgetedServiceResolver take them there: each
+     * query its own, and none left behind on a thread that is used again.
+     */
+    @Test
+    void theBudgetFollowsServiceBatchesToAnotherThread() throws Exception {
+        var service = new BudgetedServiceResolver().createService("http://127.0.0.1/sparql");
+        var hook = (BudgetedServiceResolver.BudgetedService) service;
+        var seen = new java.util.concurrent.ConcurrentHashMap<String, TimedServiceClient.Budget>();
+        java.util.function.Function<String, Runnable> batches = name -> () -> {
+            var current = TimedServiceClient.Budget.CURRENT.get();
+            if (current != null) {
+                seen.put(name, current);
+            }
+        };
+        var other = java.util.concurrent.Executors.newSingleThreadExecutor();
+        try {
+            Runnable first;
+            Runnable second;
+            TimedServiceClient.Budget one;
+            TimedServiceClient.Budget two;
+            try (var budget = TimedServiceClient.Budget.open(30, 1, 1 << 20)) {
+                one = budget;
+                first = hook.wrap(batches.apply("first"));
+            }
+            try (var budget = TimedServiceClient.Budget.open(30, 2, 1 << 20)) {
+                two = budget;
+                second = hook.wrap(batches.apply("second"));
+                second.run();   // on the query's own thread its budget stays open
+                assertSame(two, TimedServiceClient.Budget.CURRENT.get());
+            }
+            seen.clear();
+            for (Runnable r : List.of(first, second, hook.wrap(batches.apply("none")), batches.apply("after"))) {
+                other.submit(r).get(10, java.util.concurrent.TimeUnit.SECONDS);
+            }
+            assertEquals(java.util.Map.of("first", one, "second", two), seen);
+        } finally {
+            other.shutdownNow();
+        }
+    }
+
+    /** The launcher's own repository gets the resolver that keeps the query's limits. */
+    @Test
+    void theLauncherSetsTheResolverThatKeepsTheBudget() {
+        var repository = new org.eclipse.rdf4j.repository.sail.SailRepository(new org.eclipse.rdf4j.sail.memory.MemoryStore());
+        SparqlEndpointLauncher.useRdf4jService(repository);
+        assertTrue(repository.getFederatedServiceResolver() instanceof BudgetedServiceResolver);
+        assertTrue(BudgetedServiceResolver.keepsBudget(repository.getFederatedServiceResolver()));
+        repository.shutDown();
+    }
+
     /** A timeout counts as one whichever deadline wins: the name lookup's own one vanished under SILENT. */
     @Test
     void aNameLookupTimeoutTripsTheBudget() {

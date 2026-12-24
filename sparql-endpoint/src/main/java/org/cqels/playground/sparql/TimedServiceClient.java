@@ -1755,8 +1755,9 @@ final class TimedServiceClient extends CloseableHttpClient {
     /**
      * What one query or update may spend on SERVICE in all: its execution limit as one deadline
      * for every request, at most {@code maxRequests} requests, and at most {@code maxBytes} of
-     * answers. Opened by the servlet on its own thread, where RDF4J makes the requests, and closed
-     * when the query is done; a request made with none open is bounded on its own, as before.
+     * answers. Opened by the servlet on its own thread and closed when the query is done. Where
+     * RDF4J makes requests on another thread, {@link BudgetedServiceResolver} passes it on. A
+     * request made with none open is bounded on its own, as before.
      *
      * <p>A limit that trips is also {@linkplain #tripped() recorded}: under {@code SERVICE SILENT}
      * RDF4J swallows the failure and carries on with fewer rows, and an endpoint limit must not
@@ -1784,6 +1785,21 @@ final class TimedServiceClient extends CloseableHttpClient {
             Budget b = new Budget(limitSeconds, maxRequests, maxBytes);
             CURRENT.set(b);
             return b;
+        }
+
+        /** Runs {@code work}, on whichever thread this is, with this budget as the current one. */
+        void runWith(Runnable work) {
+            Budget before = CURRENT.get();
+            CURRENT.set(this);
+            try {
+                work.run();
+            } finally {
+                if (before == null) {
+                    CURRENT.remove();
+                } else {
+                    CURRENT.set(before);
+                }
+            }
         }
 
         /** Counts a request; refused once any limit has tripped, the bytes are spent, or there were enough. */

@@ -15,7 +15,6 @@ import org.eclipse.jetty.util.thread.QueuedThreadPool;
 import org.eclipse.rdf4j.model.Statement;
 import org.eclipse.rdf4j.repository.Repository;
 import org.eclipse.rdf4j.repository.sail.SailRepository;
-import org.eclipse.rdf4j.repository.sparql.federation.SPARQLServiceResolver;
 import org.eclipse.rdf4j.sail.nativerdf.NativeStore;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -272,8 +271,9 @@ public final class SparqlEndpointLauncher {
      *                       same, since its refusal of XML answers does not depend on it
      * @return releases the client's connections (the client stays installed)
      * @throws IllegalStateException when the client cannot be installed — the repository is not a
-     *         {@code SailRepository}, or its resolver does not take the client — so that federation
-     *         is refused rather than run without its limits
+     *         {@code SailRepository}, or its resolver does not take the client, or on RDF4J 5 is
+     *         not a {@link BudgetedServiceResolver} — so that federation is refused rather than run
+     *         without its limits
      */
     public static AutoCloseable limitOutboundRequests(Repository repository, int timeoutSeconds) {
         return limitOutboundRequests(repository, timeoutSeconds, EndpointOptions.DEFAULT_MAX_SERVICE_BYTES);
@@ -306,6 +306,13 @@ public final class SparqlEndpointLauncher {
                     + (repository == null ? "null" : repository.getClass().getName()) + ") exposes no SERVICE HTTP client "
                     + "to limit; disable CQELS_SPARQL_FEDERATION_ENABLED");
         }
+        if (!BudgetedServiceResolver.keepsBudget(dependent)) {
+            // the requests of a join would not count against the query's limits
+            throw new IllegalStateException("federation is enabled but this RDF4J makes SERVICE requests on threads of "
+                    + "its own, where " + dependent.getClass().getName() + " loses the query's limits; set a "
+                    + BudgetedServiceResolver.class.getName() + " on the repository (RDF4J 5.2.2 is too old for it), "
+                    + "or disable CQELS_SPARQL_FEDERATION_ENABLED");
+        }
         TimedServiceClient client = new TimedServiceClient((int) Math.min(Integer.MAX_VALUE, Math.max(0, timeoutSeconds) * 1000L),
                 maxResponseBytes, org.apache.http.impl.conn.SystemDefaultDnsResolver.INSTANCE, policy);
         dependent.setHttpClient(client);
@@ -329,11 +336,12 @@ public final class SparqlEndpointLauncher {
         return client::release;
     }
 
-    /** Whether {@code repository}'s SERVICE requests go through a {@link TimedServiceClient}. */
+    /** Whether {@code repository}'s SERVICE requests go through a {@link TimedServiceClient}, with the limits of their query. */
     static boolean outboundLimited(Repository repository) {
         return repository instanceof SailRepository sail
                 && sail.getFederatedServiceResolver() instanceof org.eclipse.rdf4j.http.client.HttpClientDependent d
-                && d.getHttpClient() instanceof TimedServiceClient;
+                && d.getHttpClient() instanceof TimedServiceClient
+                && BudgetedServiceResolver.keepsBudget(d);
     }
 
     /** The client {@link #limitOutboundRequests} installed on each resolver, so a second call can close it. */
@@ -498,15 +506,16 @@ public final class SparqlEndpointLauncher {
     }
 
     /**
-     * Sets RDF4J's {@code SERVICE} resolver on a repository this launcher owns, so that federation
-     * does not depend on which resolver the engine leaves there.
+     * Sets RDF4J's {@code SERVICE} resolver, as {@link BudgetedServiceResolver} extends it, on a
+     * repository this launcher owns, so that federation does not depend on which resolver the engine
+     * leaves there.
      *
      * <p>Only {@link #main} calls it. {@link #limitOutboundRequests} must not: the resolver it finds
      * may refuse {@code SERVICE} on purpose, as {@code cqels-mcp}'s does, and start-up then fails
      * rather than undo that.
      */
     static void useRdf4jService(Repository repository) {
-        ((SailRepository) repository).setFederatedServiceResolver(new SPARQLServiceResolver());
+        ((SailRepository) repository).setFederatedServiceResolver(new BudgetedServiceResolver());
     }
 
     /** The advertised URL. An IPv6 literal needs brackets ({@code http://[::1]:8089/sparql}), or scripts cannot use it. */
