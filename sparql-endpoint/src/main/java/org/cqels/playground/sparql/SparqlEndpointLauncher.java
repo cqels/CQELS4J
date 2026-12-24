@@ -15,6 +15,7 @@ import org.eclipse.jetty.util.thread.QueuedThreadPool;
 import org.eclipse.rdf4j.model.Statement;
 import org.eclipse.rdf4j.repository.Repository;
 import org.eclipse.rdf4j.repository.sail.SailRepository;
+import org.eclipse.rdf4j.repository.sparql.federation.SPARQLServiceResolver;
 import org.eclipse.rdf4j.sail.nativerdf.NativeStore;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -176,6 +177,9 @@ public final class SparqlEndpointLauncher {
                 log.info("fleet seed changed <{}> by {} facts", FleetSeed.LONGTERM_GRAPH, n);
             }
             engine.start();
+            if (options.federationEnabled()) {
+                useRdf4jService(engine.getRepository());
+            }
             server = startServer(engine, host, port, options, maxThreads, virtualThreads);
             serverRef.set(server);
         } catch (Exception e) {
@@ -491,6 +495,18 @@ public final class SparqlEndpointLauncher {
     static CQELSEngine buildEngine(Repository store) {
         CQELSEngine.Builder builder = CQELSEngine.builder().id("sparql-endpoint");
         return store == null ? builder.withMemoryStore().build() : builder.repository(store).build();
+    }
+
+    /**
+     * Sets RDF4J's {@code SERVICE} resolver on a repository this launcher owns, so that federation
+     * does not depend on which resolver the engine leaves there.
+     *
+     * <p>Only {@link #main} calls it. {@link #limitOutboundRequests} must not: the resolver it finds
+     * may refuse {@code SERVICE} on purpose, as {@code cqels-mcp}'s does, and start-up then fails
+     * rather than undo that.
+     */
+    static void useRdf4jService(Repository repository) {
+        ((SailRepository) repository).setFederatedServiceResolver(new SPARQLServiceResolver());
     }
 
     /** The advertised URL. An IPv6 literal needs brackets ({@code http://[::1]:8089/sparql}), or scripts cannot use it. */

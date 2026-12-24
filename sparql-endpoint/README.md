@@ -582,7 +582,10 @@ With federation enabled, also call `SparqlEndpointLauncher.limitOutboundRequests
 seconds, maxServiceBytes, options.federationDestinations())` once, before the first request: it
 gives `SERVICE` its deadline, its refusal of XML answers (see *Security*) and its destinations
 (the shorter overloads hold it to `public`); `startServer` does this for you, and refuses to start when the
-repository's `SERVICE` client cannot be replaced. Until it has run, the servlet answers any
+repository's `SERVICE` client cannot be replaced. That is the case when the repository's resolver
+refuses `SERVICE`. If that refusal is yours to lift, first set RDF4J's resolver with
+`((SailRepository) engine.getRepository()).setFederatedServiceResolver(new SPARQLServiceResolver())`,
+as the launcher does on its own repository. Until `limitOutboundRequests` has run, the servlet answers any
 `SERVICE` with `503`, rather than run it without those limits. `LOAD` needs nothing: the
 servlet performs it itself.
 
