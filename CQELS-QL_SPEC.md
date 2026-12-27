@@ -360,7 +360,11 @@ from Sail`, and a later arrival, with the store readable again, gave no row. The
 registered, ended, until you call `unregisterQuery`: registering it again under the same
 `REGISTER QUERY` name is refused (`Query already registered`), and an unnamed query registers again
 under a new id while the ended one keeps its slot. Unregister it first, then register it again once
-the store is readable.
+the store is readable. The new registration first replays the elements the stream still holds
+(`cqels.engine.streamReplayLimit`, `cqels.engine.streamReplayMaxBytes`), so rows already delivered
+for them come again, and the arrivals the ended query missed are answered: measured, after
+`unregisterQuery` the new query emitted the rows of the four earlier arrivals at once, two of them
+already delivered by the ended query, then the fifth arrival's row live.
 
 **No continuous `SERVICE` yet.** Static patterns are looked up in the engine's own repository only.
 Since `2.0.0-alpha.24` the grammar has `FROM SERVICE <endpoint> CACHE d` (without `CACHE` it is a

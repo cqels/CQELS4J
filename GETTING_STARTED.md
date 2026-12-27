@@ -213,7 +213,8 @@ evaluate (`OPTIONAL`, `UNION`, `FILTER NOT EXISTS`, a static pattern, …) is re
 registration, where the clause used to be ignored (`CQELS-QL_SPEC.md` §7). And a static store read
 that fails ends the query with the error in the listener's `onError`, where the query used to
 answer with fewer rows (`CQELS-QL_SPEC.md` §6); unregister it (`unregisterQuery`) and register it
-again once the store is readable.
+again once the store is readable. The new registration replays the stream's recent elements, so
+expect rows the ended query already delivered to come again.
 
 Since `2.0.0-alpha.23`, three rows that this table carried for alpha.22 are fixed: `AVG` of a
 group in which no row binds the argument is `0`, an aggregate whose argument no solution binds
