@@ -118,7 +118,7 @@ All settings are environment variables, named like the MCP server's `CQELS_MCP_H
 | `CQELS_SPARQL_MAX_SERVICE_REQUESTS` | `100` | The most `SERVICE` requests one query or update makes (RDF4J joins in batches of 15 rows); beyond it, `503`. |
 | `CQELS_SPARQL_MAX_SERVICE_BYTES` | `16777216` | The most one query or update reads from `SERVICE` answers in all, decoded, error answers included; beyond it, `502`, and no further request. Each answer is held whole while it is checked, so the heap it takes is a multiple of this (the bytes, a copy, and what parsing builds). |
 | `CQELS_SPARQL_METADATA_ENABLED` | `false` | Serve the engine's streams and status as the read-only graph `cqels://endpoint/metadata`; see *The metadata graph*. |
-| `CQELS_SPARQL_STORE_PATH` | unset | NativeStore directory for a graph that survives restarts; unset = memory store. Since `2.0.0-alpha.24` RDF4J 5.3.3 opens it, an older one without conversion; back that up first. |
+| `CQELS_SPARQL_STORE_PATH` | unset | NativeStore directory for a graph that survives restarts; unset = memory store. Before upgrading, see *A data directory from an earlier build* below. |
 | `CQELS_SPARQL_SEED_FLEET` | `false` | Seed the fleet world. |
 | `CQELS_SPARQL_MAX_THREADS` | `200` | Jetty request threads. Must cover the query slots, the connector's own threads and 4 spares, or start-up is refused: with fewer, requests would queue for a thread before reaching a slot, and neither the immediate `503` nor `/health` would hold. Ignored on virtual threads. |
 | `CQELS_SPARQL_VIRTUAL_THREADS` | `false` | Run requests on virtual threads (JDK 21+ runtime; ignored with a warning otherwise). |
@@ -133,7 +133,7 @@ and a `triples-alloc-rebuilt` marker. **Back the directory up first**, as RDF4J'
 for 5.3.3 advise. Measured with this endpoint: 25,000 statements written by the alpha.23
 build, stopped with SIGTERM, read back the same (count, sum and graphs) on `2.0.0-alpha.24`;
 after that build had added 3,000 and deleted one, the alpha.23 build read back all
-27,999. A directory left by a crash or a kill was not tried. With a NativeStore the engine also
+27,999. A directory left without a normal close (a crash, or `kill -9`) was not tried. With a NativeStore the engine also
 logs one WARN at start-up (new in `2.0.0-alpha.24`): static reads take a connection each, with no
 read unit. It concerns continuous queries that join against the store, which the standalone
 launcher does not register.
@@ -389,8 +389,9 @@ evaluation enters `engine.federation()` with a principal its `FederationSettings
 (cqels/claude#1494). That resolver has no HTTP client for `limitOutboundRequests` to replace, so
 `limitOutboundRequests` refuses on the mount's repository and on the engine's, and a mount with
 federation on answers `SERVICE` with `503` (both measured). Nothing leaves. Federating from this
-servlet beside MCP would mean entering that scope on each request's thread, which this module does
-not do yet.
+servlet beside MCP would mean entering that scope on each request's thread, and having the servlet
+accept cqels-fed's own limits in place of `limitOutboundRequests` (until then it answers `503`).
+This module does neither yet.
 
 A CQELS-QL continuous query cannot use `SERVICE` yet: the clause parses since `2.0.0-alpha.24`, and
 `registerCqelsQuery` refuses a query that has one. Its static patterns are looked up in the
