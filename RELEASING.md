@@ -31,7 +31,16 @@ this automatically. This checklist covers the parts it cannot.
    the first release …") — those are history, and bumping them makes them false.
    `sparql-endpoint/pom.xml` also pins `jetty.version` by hand; if `--deep`
    (step 4) reports that cqels-mcp now resolves a different Jetty, move it to
-   the version the gate names.
+   the version the gate names. Its `rdf4j.version`, the `jackson-bom` import
+   and the `slf4j-api` pin must follow the engine too (the release's
+   CHANGELOG names RDF4J and Jackson upgrades; `mvn dependency:tree` shows
+   what `cqels-engine` resolves), and so must its `at.yawk.lz4:lz4-java` pin,
+   which mirrors upstream's `lz4.version`. The playground pins its RDF4J Rio
+   modules (`rdf4j-rio-jsonld`, `rdf4j-rio-rdfxml`) to the engine's RDF4J
+   and its `jackson-core` to the engine's Jackson the same way. None of these is
+   checked by `--deep`. In `2.0.0-alpha.24` the RDF4J pins moved (4.3.8 to
+   5.3.3), and the `jackson-bom` pin, which had fallen behind the engine
+   (2.17.0 against 2.18.12), caught up.
 
 3. **Run the demos.** Every example must run with 0 exceptions and its expected
    emissions on the new version, not merely compile. Capture output before and
