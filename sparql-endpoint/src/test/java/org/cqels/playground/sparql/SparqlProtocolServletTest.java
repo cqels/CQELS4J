@@ -511,11 +511,11 @@ class SparqlProtocolServletTest {
     }
 
     /**
-     * A shape RDF4J 4.3.8 does interrupt: the sort over a 4-way cross product of ~300 triples
+     * A shape RDF4J 4.3.8 and 5.3.3 both interrupt: the sort over a 4-way cross product of ~300 triples
      * stops ~1 s after a 1 s limit, before any row is written, so the status can still be set.
-     * A {@code COUNT} over the same join is NOT interruptible (measured: not by the limit, not by
-     * closing the connection, not by interrupting the thread) — do not use it here; that is what
-     * the slot cap in the next test is for.
+     * A {@code COUNT} over the same join was NOT interruptible on 4.3.8 (measured: not by the limit,
+     * not by closing the connection, not by interrupting the thread); 5.3.3 stops it too. The slot
+     * cap in the next test is for a query that is not stopped.
      */
     static final String SLOW_BUT_STOPPABLE =
             "SELECT ?a WHERE { ?a ?b ?c . ?d ?e ?f . ?g ?h ?i . ?j ?k ?l } ORDER BY ?a LIMIT 1";

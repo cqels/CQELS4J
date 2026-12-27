@@ -178,7 +178,7 @@ why the fleet seed, written to the MCP server's long-term memory graph, answers 
 
 - An **update through this endpoint reaches the engine on its next element**, including under
   `FROM <g> CACHE 5m`: the engine listens to its own store for lookup-cache invalidation.
-  Measured on `2.0.0-alpha.23`. That is also why update is off by default.
+  Measured on `2.0.0-alpha.24`. That is also why update is off by default.
 - The endpoint opens one repository connection per request beside the engine's own static
   lookups. Both the memory and the native store allow that. Contention under many concurrent
   clients is not measured yet.
@@ -276,7 +276,7 @@ WHERE {
     `400` that says so, rather than an empty answer.
   - The graph name is reserved: an update that would leave any triple under it in the store
     is rolled back with a `403`, however it is written.
-- **Window contents and the registered queries' texts are not here.** At `2.0.0-alpha.23` the
+- **Window contents and the registered queries' texts are not here.** At `2.0.0-alpha.24` the
   engine's public API reports how many queries are registered, not which, and has no accessor
   for their texts. It exposes one query's window only when that query runs on the opt-in TrieGS
   route and was registered with `CqelsQueryOptions.exposeWindow()`, through
@@ -291,16 +291,18 @@ WHERE {
 ## The execution limit, measured
 
 RDF4J enforces `setMaxExecutionTime` at operator boundaries, so whether a runaway query stops
-depends on where it is. Measured on RDF4J 4.3.8's memory store, 300 triples, a 1-second limit:
+depends on where it is. Measured on RDF4J 5.3.3's memory store, 300 triples, a 1-second limit, with
+what RDF4J 4.3.8, which the engine used before `2.0.0-alpha.24`, did:
 
-| Query | Stopped? |
-|---|---|
-| streaming rows of a 4-way cross product | yes, after 1.0 s and 7.1 M rows |
-| `ORDER BY … LIMIT 1` over the 4-way cross product | yes, after 1.1 s |
-| `COUNT(*)` over a 3-way cross product (27 M rows) | yes, but after 3.0 s |
-| `COUNT(*)` over the 4-way cross product | **no** — not by the limit, not by closing the connection from another thread, not by interrupting its thread; it runs to completion |
+| Query | RDF4J 5.3.3 | RDF4J 4.3.8 |
+|---|---|---|
+| streaming rows of a 4-way cross product | stopped after 1.0 s | after 1.0 s |
+| `ORDER BY … LIMIT 1` over the 4-way cross product | stopped after 1.0 s | after 1.1 s |
+| `COUNT(*)` over a 3-way cross product (27 M rows) | stopped after 1.0 s | after 3.0 s |
+| `COUNT(*)` over the 4-way cross product | stopped after 1.0 s | **not stopped**, not even by closing the connection or interrupting its thread |
 
-So the limit catches most things and is not a guarantee. A query that is not stopped holds
+So the limit caught every shape measured here, and it is still not a guarantee: an operator that
+does not check it runs on. A query that is not stopped holds
 one query slot until it finishes; `CQELS_SPARQL_MAX_CONCURRENT_QUERIES` bounds how many can,
 further requests are turned away with `503` + `Retry-After` at once, and `/health` needs no slot
 so probes keep working. Both need a free request thread, which is why start-up refuses a
@@ -311,8 +313,8 @@ keep an exposed endpoint behind a token.
 
 The endpoint runs in the engine's JVM and shares its heap — it has to, to share the engine's
 repository object. RDF4J builds `GROUP BY` groups, sorts, `DISTINCT` sets and computed strings
-in that heap, and nothing outside RDF4J can bound them: measured on a 256 MB heap, one
-`GROUP BY` over a two-way cross product of 3,000 triples ran out of memory in 3 s. On a 1 GB
+in that heap, and nothing outside RDF4J can bound them: measured with RDF4J
+4.3.8 on a 256 MB heap, one `GROUP BY` over a two-way cross product of 3,000 triples ran out of memory in 3 s. On a 1 GB
 heap, a five-way `GROUP BY` over the 43-triple fleet seed was stopped by the execution limit
 instead (after 40 s, under a 30 s limit). So:
 
@@ -354,20 +356,21 @@ The third route is this servlet **mounted into the MCP server's own Jetty**, so 
 share one port, one token and one engine. Since `2.0.0-alpha.23` `cqels-mcp` has the mount point
 (cqels/claude#1387): `CqelsMcpServerConfig.Builder.httpServlet(pathSpec, engine -> servlet)`, or
 `httpServletOutsideAccessPolicy` for a servlet that must stay readable under an access policy.
-Measured on `2.0.0-alpha.23`, this servlet mounts unchanged at `/sparql` over
+Measured on `2.0.0-alpha.24`, this servlet mounts unchanged at `/sparql` over
 `engine::getRepository`: `ASK {}` answers `401` without the MCP token and `200` with it. The MCP
 token, Origin/Host allow-lists and body cap apply to the mount; MCP sessions and the 30 s client
 query limit do not, and a plain mount answers `403` while an access policy is active. This module
 has no launcher mode that does it yet; under MCP's token there is no separate update token, so
 keep updates off there. The Jetty version here is pinned to the one `cqels-mcp` embeds so the mount
 does not split across two Jettys. Tracking: cqels/CQELS4J#104.
-Mounted there, the servlet could not federate: `cqels-mcp` refuses `SERVICE` by replacing the
-engine repository's federated-service resolver with one that refuses every call, so
-`limitOutboundRequests` has no client to install and start-up with federation on fails. That is
-safe (nothing leaves), but federation beside MCP needs `cqels-mcp` to refuse per query instead.
+Mounted there, the servlet cannot federate. Since `2.0.0-alpha.24` the engine's own federation
+runtime answers for `SERVICE`, and refuses an evaluation that did not enter it, which this servlet
+does not do; `limitOutboundRequests` then finds no client to limit and throws. That is safe (nothing
+leaves). The engine that `cqels-mcp` starts is one case, and an engine built with `withMemoryStore()`
+is another.
 
-A CQELS-QL continuous query cannot use `SERVICE` at all: the language has no `SERVICE` clause, and
-`registerCqelsQuery` rejects one as a syntax error. Its static patterns are looked up in the
+A CQELS-QL continuous query cannot use `SERVICE` yet: the clause parses since `2.0.0-alpha.24`, and
+`registerCqelsQuery` refuses a query that has one. Its static patterns are looked up in the
 engine's own repository only.
 
 ## Federation
@@ -492,9 +495,9 @@ anywhere; `http://*` is not a wildcard.
   `CQELS_SPARQL_MAX_BUFFERED_BYTES` of body is held, after undoing a `gzip` or `deflate`
   `Content-Encoding` and unpacking a `.gz` file or `.zip` archive as RDF4J's loader did
   (`502` beyond). A JSON-LD `@context` the
-  document names is fetched under the same rules and the same deadline (jsonld-java's own loader
-  read `file:` contexts), and RDF/XML and TriX are parsed with no doctype and no external
-  entities (RDF4J's defaults let an entity read a local file). The cost: `LOAD` must be
+  document names is fetched under the same rules and the same deadline (the loader of RDF4J 4.3.8's
+  JSON-LD processor read `file:` contexts), and RDF/XML and TriX are parsed with no
+  doctype and no external entities (RDF4J's defaults let an entity read a local file). The cost: `LOAD` must be
   the only operation in its request (`400` otherwise). `SERVICE` gets the same deadline
   through a client installed on the engine repository's federated-service resolver
   (`SparqlEndpointLauncher.limitOutboundRequests`). The deadline is absolute: a request still
@@ -552,7 +555,7 @@ anywhere; `http://*` is not a wildcard.
 ## Alternatives
 
 - **RDF4J's own Spring Boot endpoint** (`rdf4j-spring-boot-sparql-web`) works over
-  `engine.getRepository()` too, but at RDF4J 4.3.8 it is Spring Boot 2.7 on `javax.servlet`,
+  `engine.getRepository()` too, but at RDF4J 5.3.3 it is still Spring Boot 2.7 on `javax.servlet`,
   read-only, and its BOM downgrades the engine's Reactor, Jackson and SLF4J unless you fight
   it. This project reuses RDF4J's protocol library layer instead and writes the HTTP adapter
   (a few hundred lines) itself.
@@ -598,11 +601,11 @@ EngineMetadata.of(engine))`.
 Give it the engine's `Repository` object, never a store path: a NativeStore holds a directory
 lock, and a second open on the same path fails. A repository you hand to
 `CQELSEngine.builder().repository(…)` stays yours to shut down — `engine.close()` leaves it
-initialized (measured on `2.0.0-alpha.23`), so the launcher shuts its NativeStore down itself.
+initialized (measured on `2.0.0-alpha.24`), so the launcher shuts its NativeStore down itself.
 
 ## Dependency notes
 
 - `jetty.version` must equal the Jetty `org.cqels:cqels-mcp` embeds at the pinned engine version.
-- Declaring any RDF4J module directly pulls `jackson-core 2.13.5` and `slf4j-api 1.7.36` nearer
-  than the engine's `2.17.0` / `2.0.9`, and Maven's nearest-wins rule would mix Jackson versions.
+- Declaring an RDF4J 5.3.3 module directly pulls `jackson-core 2.21.0` and `slf4j-api 1.7.36` nearer
+  than the engine's `2.18.12` / `2.0.9`, and Maven's nearest-wins rule would mix Jackson versions.
   The pom pins both in `dependencyManagement`; keep the pins equal to the engine's versions.

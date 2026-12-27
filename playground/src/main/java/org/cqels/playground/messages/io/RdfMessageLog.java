@@ -41,7 +41,7 @@ import org.eclipse.rdf4j.rio.turtle.TurtleWriterSettings;
  *       {@code <<( s p o )>>} in the object position
  *       (<a href="https://github.com/cqels/CQELS4J/issues/133">#133</a>), so these two formats
  *       carry one; the others refuse it.</li>
- *   <li><em>Turtle and TriG</em> are this class's. RDF4J 4.3.8, the version the engine ships,
+ *   <li><em>Turtle and TriG</em> are this class's. RDF4J 5.3.3, the version the engine ships,
  *       rejects both {@code VERSION} and {@code MESSAGE}, so the log is tokenised here and each
  *       message is handed to RDF4J's ordinary Turtle or TriG parser.</li>
  * </ul>
@@ -74,7 +74,7 @@ import org.eclipse.rdf4j.rio.turtle.TurtleWriterSettings;
  *   <li>{@code MESSAGE}, {@code VERSION}, {@code PREFIX} and {@code BASE} are matched
  *       case-insensitively, as Turtle matches its SPARQL-style directives; the {@code @} forms are
  *       lower-case only.</li>
- *   <li>RDF 1.2 syntax that RDF4J 4.3.8 cannot read, or would read as different data, is refused
+ *   <li>RDF 1.2 syntax that RDF4J 5.3.3 cannot read, or would read as different data, is refused
  *       with an error naming <a href="https://github.com/cqels/CQELS4J/issues/133">#133</a>:
  *       triple terms {@code <<( s p o )>>}, reified triples {@code << s p o >>} (RDF4J reads them
  *       as RDF-star quoted triples), annotations {@code {| |}}, and base direction
@@ -144,7 +144,8 @@ public final class RdfMessageLog {
 
     /**
      * Write an N-Quads RDF Message Log with the engine's writer. An empty last message survives
-     * re-reading (#126, since {@code 2.0.0-alpha.24}). Named graphs are kept, and so is a triple term in the object position, which the engine's writer writes as RDF 1.2's
+     * re-reading (#126, since {@code 2.0.0-alpha.24}). Named graphs are kept, and so is a triple
+     * term in the object position, which the engine's writer writes as RDF 1.2's
      * {@code <<( s p o )>>} since {@code 2.0.0-alpha.23} (#133).
      *
      * @throws IllegalArgumentException if a statement holds a triple term as its subject (#133)
@@ -166,7 +167,7 @@ public final class RdfMessageLog {
      *
      * @param namespaces prefix to namespace pairs to declare in every message (may be empty)
      * @throws IllegalArgumentException if a statement has a graph name, or holds a triple term
-     *                                  (RDF4J 4.3.8 would write it as RDF-star, #133)
+     *                                  (RDF4J 5.3.3 would write it as RDF-star, #133)
      */
     public static String writeTurtle(List<? extends Collection<Statement>> messages,
                                      Map<String, String> namespaces) {
@@ -209,7 +210,7 @@ public final class RdfMessageLog {
     }
 
     /**
-     * Refuse what a writer cannot write faithfully: a triple term (RDF4J 4.3.8 writes RDF-star,
+     * Refuse what a writer cannot write faithfully: a triple term (RDF4J 5.3.3 writes RDF-star,
      * which RDF 1.2 reads differently and which the readers here refuse, #133), an IRI with a
      * character no syntax allows unescaped (space, {@code < > " { } | ^ `} or a backslash), and a
      * graph name where the format has no named graphs.
@@ -237,12 +238,12 @@ public final class RdfMessageLog {
                 }
                 if (st.getSubject() instanceof Triple || hasTripleTermSubject(st.getObject())) {
                     throw new IllegalArgumentException("message " + n + " holds a triple term as a"
-                            + " subject, which RDF 1.2 does not allow and RDF4J 4.3.8 would write as"
+                            + " subject, which RDF 1.2 does not allow and RDF4J 5.3.3 would write as"
                             + " RDF-star (#133)");
                 }
                 if (st.getObject() instanceof Triple && !tripleTermObjects) {
                     throw new IllegalArgumentException("message " + n + " holds a triple term, which"
-                            + " cannot be written faithfully with RDF4J 4.3.8 (#133)");
+                            + " cannot be written faithfully with RDF4J 5.3.3 (#133)");
                 }
                 checkIris(n, st.getSubject(), st.getPredicate(), st.getObject(), st.getContext());
             }
@@ -296,7 +297,7 @@ public final class RdfMessageLog {
      * Tokenises a Turtle/TriG log once and cuts it at every {@code MESSAGE} / {@code @message .}
      * that stands, as a whole token, where a statement may start. Strings, IRIs and names are read
      * as whole tokens, so nothing inside them can look like a delimiter; comments are dropped.
-     * {@code VERSION} / {@code @version} is removed (RDF4J 4.3.8 does not accept it) and its decoded
+     * {@code VERSION} / {@code @version} is removed (RDF4J 5.3.3 does not accept it) and its decoded
      * label tracked. PREFIX/BASE directives are rewritten without their comments, kept in place,
      * and accumulated, so every later message is parsed with the directives in force where it
      * starts.
@@ -325,12 +326,12 @@ public final class RdfMessageLog {
                 char c = s.charAt(i);
                 if (c == '<' && i + 1 < s.length() && s.charAt(i + 1) == '<') {
                     throw new IllegalArgumentException("'<<' at offset " + i + ": RDF 1.2 triple"
-                            + " terms and reified triples are refused, because RDF4J 4.3.8 cannot"
+                            + " terms and reified triples are refused, because RDF4J 5.3.3 cannot"
                             + " parse <<( )>> and reads << >> as an RDF-star quoted triple, which"
                             + " RDF 1.2 does not (#133)");
                 } else if (c == '{' && i + 1 < s.length() && s.charAt(i + 1) == '|') {
                     throw new IllegalArgumentException("'{|' at offset " + i + ": RDF 1.2"
-                            + " annotations are refused, because RDF4J 4.3.8 reads them with RDF-star"
+                            + " annotations are refused, because RDF4J 5.3.3 reads them with RDF-star"
                             + " semantics, not RDF 1.2's (#133)");
                 } else if (c == '<') {
                     body.append(readIri());
@@ -430,7 +431,7 @@ public final class RdfMessageLog {
             }
             if (i + 2 < s.length() && s.startsWith("--", i) && isAsciiLetter(s.charAt(i + 2))) {
                 throw new IllegalArgumentException("'" + s.substring(start, i) + "--' at offset "
-                        + start + ": RDF 1.2 base direction is refused, because RDF4J 4.3.8 reads"
+                        + start + ": RDF 1.2 base direction is refused, because RDF4J 5.3.3 reads"
                         + " it as part of the language tag (#133)");
             }
             return s.substring(start, i);

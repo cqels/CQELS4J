@@ -38,7 +38,7 @@ restarts (re-seeding an existing store is idempotent). The embedded server also 
 durable operator-state backend via `CqelsMcpServerConfig.builder()` if you adapt the launcher
 (see [Extending it](#extending-it)).
 
-## Tools exposed (25)
+## Tools exposed (24)
 
 Enumerated from a live `tools/list` against this jar.
 
@@ -90,7 +90,13 @@ Enumerated from a live `tools/list` against this jar.
 |------|--------------|
 | `explain_decision` | Reconstruct a recorded decision trace: inputs, procedure, output, policy, override flag. |
 | `recall_decisions` | Find recorded decisions by time range / policy / override flag. |
-| `set_access_policy` | PRIVILEGED: grant a caller role a set of access labels; any active policy fail-closes the read surface. |
+
+Since `2.0.0-alpha.24` the server does not offer its access-policy tool by default, because any
+client could have granted itself every label with it, and this launcher does not turn it on. Set a
+policy in the server's configuration instead: `CqelsMcpServerConfig.builder().accessPolicy(role,
+labels)`, or `CQELS_MCP_ACCESS_POLICY` for the published jar
+([LANGGRAPH.md §9](LANGGRAPH.md#9-per-user-memory-and-governance)). Any active policy fail-closes the
+read surface.
 
 **Resources (9 + 1 template):** `cqels://engine/status`, `cqels://kg/stats`,
 `cqels://kg/namespaces`, `cqels://streams`, `cqels://queries`,
@@ -197,7 +203,7 @@ Two options:
 
 - **The published server, natively.** `org.cqels:cqels-mcp` ships a ready-to-run `-shaded`
   jar with a built-in Streamable-HTTP transport. Download it from the
-  [2.0.0-alpha.23 release](https://github.com/cqels/CQELS4J/releases/tag/v2.0.0-alpha.23)
+  [2.0.0-alpha.24 release](https://github.com/cqels/CQELS4J/releases/tag/v2.0.0-alpha.24)
   (no credentials needed) and run it with `CQELS_MCP_TRANSPORT=http`
   (host/port/path, bearer-token auth, and origin allow-lists are configurable via
   `CQELS_MCP_HTTP_*` environment variables). This is the production remote path — it starts

@@ -138,6 +138,9 @@ class JsonLdMessageLogTest {
         Map<String, String> directed = Map.of("http://e/ctx", "{\"@context\":{\"@direction\":\"rtl\"}}");
         assertThrows(IllegalArgumentException.class, () -> JsonLdMessageLog.parseNdjson(
                 "{\"@context\":\"http://e/ctx\"}\n{\"@id\":\"http://e/s\",\"http://e/p\":\"v\"}\n", BASE, directed));
+        // the processor would resolve this one to the base IRI itself
+        assertThrows(IllegalArgumentException.class, () -> nd("{\"@id\":\"s t\",\"http://e/p\":1}\n"));
+        assertThrows(IllegalArgumentException.class, () -> nd("{\"@id\":\"http://e/s\",\"@type\":[\"a b\"]}\n"));
         // RDF4J's default drops this value with a log line
         assertThrows(IllegalArgumentException.class, () -> nd(
                 "{\"@id\":\"http://e/s\",\"http://e/p\":{\"@value\":\"v\",\"@language\":\"not a tag\"}}\n"));

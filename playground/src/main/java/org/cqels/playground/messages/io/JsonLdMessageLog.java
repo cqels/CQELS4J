@@ -459,12 +459,29 @@ public final class JsonLdMessageLog {
                     throw new IllegalArgumentException(where + " uses @direction, which RDF4J 5.3.3"
                             + " would drop (#133)");
                 }
+                if (field.getKey().equals("@id") || field.getKey().equals("@type")) {
+                    refuseUnusableIri(field.getValue(), where);
+                }
                 refuseWhatWouldBeLost(field.getValue(), where, inContext || field.getKey().equals("@context"));
             }
         } else if (node instanceof ArrayNode array) {
             for (JsonNode item : array) {
                 refuseWhatWouldBeLost(item, where, inContext);
             }
+        }
+    }
+
+    /**
+     * The processor resolves a relative reference that holds such a character ({@code s t}) to the
+     * base IRI itself, without an error.
+     */
+    private static void refuseUnusableIri(JsonNode node, String where) {
+        if (node.isTextual() && node.textValue().chars().anyMatch(c -> c <= ' ' || "<>\"{}|\\^`".indexOf(c) >= 0)) {
+            throw new IllegalArgumentException(where + " holds the IRI \"" + node.textValue()
+                    + "\", with a character no IRI may contain");
+        }
+        if (node.isArray()) {
+            node.forEach(item -> refuseUnusableIri(item, where));
         }
     }
 

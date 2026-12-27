@@ -4,7 +4,7 @@ This guide takes you from zero to a running continuous query in a few minutes:
 install the prerequisites, pull the engine anonymously, run the bundled
 examples, then wire CQELS into your own project.
 
-> **Current release:** `2.0.0-alpha.23` — coordinates `org.cqels:cqels-*`, entry point `cqels-engine`.
+> **Current release:** `2.0.0-alpha.24` — coordinates `org.cqels:cqels-*`, entry point `cqels-engine`.
 
 ---
 
@@ -47,7 +47,7 @@ the next, so a pin is still the safer choice.
 > Every release is published from a cosign-signed manifest — see
 > [SUPPLY_CHAIN.md](SUPPLY_CHAIN.md) to verify what you downloaded. The one artifact not served
 > here is the runnable shaded `cqels-mcp` jar, which is attached to the
-> [GitHub release](https://github.com/cqels/CQELS4J/releases/tag/v2.0.0-alpha.23) instead.
+> [GitHub release](https://github.com/cqels/CQELS4J/releases/tag/v2.0.0-alpha.24) instead.
 
 ---
 
@@ -117,7 +117,7 @@ Add the repository and the engine dependency to your `pom.xml`:
   <dependency>
     <groupId>org.cqels</groupId>
     <artifactId>cqels-engine</artifactId>
-    <version>2.0.0-alpha.23</version>
+    <version>2.0.0-alpha.24</version>
   </dependency>
 </dependencies>
 ```
@@ -287,6 +287,6 @@ Progress is tracked in [#104](https://github.com/cqels/CQELS4J/issues/104).
   `FILTER NOT EXISTS`; `FROM NAMED WINDOW` parses but is not yet executed in this alpha — see the spec.)
 - **Cypher & CEP:** `engine.registerCypherQuery(...)` for property-graph patterns and
   `engine.registerCepQuery(...)` for event sequences.
-- **Release verification:** [2.0.0-alpha.23](https://raw.githubusercontent.com/cqels/maven/main/releases/supply-chain/2.0.0-alpha.23/VERIFY.md)
+- **Release verification:** [2.0.0-alpha.24](https://raw.githubusercontent.com/cqels/maven/main/releases/supply-chain/2.0.0-alpha.24/VERIFY.md)
 
 Questions or issues? Open one at https://github.com/cqels/CQELS4J/issues.

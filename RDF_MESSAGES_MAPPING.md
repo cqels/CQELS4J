@@ -6,7 +6,7 @@ written to a file and read back. A continuous query engine is exactly the consum
 in mind, and CQELS already treats a stream element as one atomic unit. This document records how
 the two fit, what the engine provides, what this repository adds, and what is still missing.
 
-Everything below was measured against `2.0.0-alpha.23` and the draft dated **22 October 2026**
+Everything below was measured against `2.0.0-alpha.24` and the draft dated **22 October 2026**
 (a Living Document; its profiles section is still a TODO, and its JSON-LD and YAML-LD parts are
 marked preliminary).
 
@@ -41,7 +41,7 @@ The worked examples are
 
 ## 2. How it maps onto CQELS
 
-| Draft | CQELS (measured on `2.0.0-alpha.23`) |
+| Draft | CQELS (measured on `2.0.0-alpha.24`) |
 |---|---|
 | RDF Message | One stream element: one `DataStream.push(Collection<Statement>, long)`. `[TRIPLES n]` counts elements, not statements (CQELS-QL_SPEC.md §3) |
 | Empty message | `push(List.of(), t)` is accepted and takes a window slot: under `[TRIPLES 2]`, pushing a two-statement element, an empty one, then a one-statement element gives counts 2, 2, 1, because the empty element pushed the first one out |
@@ -66,24 +66,22 @@ uses it. Measured against the draft's own §2.1.2 examples and some edge cases:
 | blank nodes: the same `_:x` in two messages | two different blank nodes |
 | a quad's graph name | kept |
 | CRLF line endings; a comment after a triple or after `VERSION`; a comment on its own line between two messages | correct |
-| **`MESSAGE # comment`** (the draft's own example uses it), and `MESSAGE#comment` | **rejected**: `RDFParseException: Expected '<' or '_', found: M` ([#126](https://github.com/cqels/CQELS4J/issues/126)) |
-| **a comment-only line after the last delimiter**, or as the only line after `VERSION` | **opens an empty message**: triple · `MESSAGE` · `# tail` reads as `[1, 0]`, not `[1]`; `VERSION` · `# c` as `[0]`, not `[]` (#126) |
-| **writing a log whose last message is empty** | **lost on re-reading**: `[1, 0]` comes back as `[1]`, `[0]` as `[]` (#126) |
+| `MESSAGE # comment` (the draft's own example uses it), and `MESSAGE#comment` | correct since `2.0.0-alpha.24` ([#126](https://github.com/cqels/CQELS4J/issues/126)); rejected before |
+| a comment-only line after the last delimiter, or as the only line after `VERSION` | adds no message, since `2.0.0-alpha.24`: triple · `MESSAGE` · `# tail` reads as `[1]`, `VERSION` · `# c` as `[]`; before, each opened an empty one (#126) |
+| writing a log whose last message is empty | kept on re-reading, since `2.0.0-alpha.24`: `[1, 0]` and `[0]` come back as written; before, the empty message was lost, and a log written by an earlier release still lacks it (#126) |
 | `MESSAGE` with no version label, or a label without `-messages` | split into messages rather than rejected (lenient; noted in #126) |
 | an RDF 1.2 triple term `<<( <a> <b> <c> )>>` as an object | read, and written back as `<<( … )>>`, since `2.0.0-alpha.23` ([#133](https://github.com/cqels/CQELS4J/issues/133)); a triple term as a subject, which RDF 1.2 does not allow, and the RDF-star form `<< … >>` are rejected |
 
-What it does not cover: Turtle, TriG, and the JSON-LD, YAML-LD and RDF/XML forms. RDF4J 4.3.8, the
+What it does not cover: Turtle, TriG, and the JSON-LD, YAML-LD and RDF/XML forms. RDF4J 5.3.3, the
 version the engine ships, rejects both `VERSION` and `MESSAGE` in Turtle and N-Triples, so a Turtle
 log cannot simply be handed to RDF4J.
 
-RDF4J 4.3.8 also predates RDF 1.2, and some RDF 1.2 syntax it reads *as different data*, without
+RDF4J 5.3.3 also does not read RDF 1.2, and some RDF 1.2 syntax it reads *as different data*, without
 an error (#133): in Turtle, `<< s p o >>` becomes an RDF-star quoted triple rather than a reifier,
 `{| |}` an RDF-star annotation, and `"x"@ar--rtl` the language tag `ar--rtl`; in RDF/XML,
 `rdf:parseType="Triple"` becomes an XML literal and `rdf:annotation` an extra triple. Its JSON-LD
-parser (jsonld-java 0.13.4) implements JSON-LD 1.0, so it drops `@direction` and ignores a term's
-scoped `@context`. The readers below refuse all of these rather than pass the misreading on.
-Where JSON-LD 1.0 and 1.1 read the same input differently, the readers cannot tell, and the 1.0
-reading applies (§4.3).
+parser (hasmac-json-ld 0.10.2, since `2.0.0-alpha.24`) implements JSON-LD 1.1 but drops
+`@direction`. The readers below refuse all of these rather than pass the misreading on.
 
 ## 4. What this repository adds
 
@@ -94,19 +92,18 @@ each message, since RDF/XML cannot hold every graph).
 
 | Format | Reader and writer | Built on |
 |---|---|---|
-| N-Triples, N-Quads (§2.1) | [`RdfMessageLog`](playground/src/main/java/org/cqels/playground/messages/io/RdfMessageLog.java) `parse`, `writeNQuads` | the engine codec, with workarounds for #126 |
+| N-Triples, N-Quads (§2.1) | [`RdfMessageLog`](playground/src/main/java/org/cqels/playground/messages/io/RdfMessageLog.java) `parse`, `writeNQuads` | the engine codec |
 | Turtle, TriG (§2.1) | `RdfMessageLog` `parse`, `writeTurtle`, `writeTriG` | a tokeniser here, RDF4J per message |
-| NDJSON-LD (§2.2) | [`JsonLdMessageLog`](playground/src/main/java/org/cqels/playground/messages/io/JsonLdMessageLog.java) `parseNdjson`, `writeNdjson` | Jackson per line, `rdf4j-rio-jsonld` 4.3.8 per message |
+| NDJSON-LD (§2.2) | [`JsonLdMessageLog`](playground/src/main/java/org/cqels/playground/messages/io/JsonLdMessageLog.java) `parseNdjson`, `writeNdjson` | Jackson per line, `rdf4j-rio-jsonld` 5.3.3 per message |
 | YAML-LD (§2.3) | `JsonLdMessageLog` `parseYaml`, `writeYaml` | snakeyaml-engine (YAML 1.2), `rdf4j-rio-jsonld` per document |
-| RDF/XML (§2.4) | [`RdfXmlMessageLog`](playground/src/main/java/org/cqels/playground/messages/io/RdfXmlMessageLog.java) `parse`, `write` | StAX, `rdf4j-rio-rdfxml` 4.3.8 per message |
+| RDF/XML (§2.4) | [`RdfXmlMessageLog`](playground/src/main/java/org/cqels/playground/messages/io/RdfXmlMessageLog.java) `parse`, `write` | StAX, `rdf4j-rio-rdfxml` 5.3.3 per message |
 | Server-Sent Events (§4.1.1) | [`SseMessageChannel`](playground/src/main/java/org/cqels/playground/messages/io/SseMessageChannel.java) `Producer`, `consume` | the JDK's HTTP server and client |
 
 ### 4.1 N-Triples and N-Quads
 
-These go to the engine codec, with three workarounds for #126. Before parsing, a comment after
-`MESSAGE` (with or without a space) is removed, and so is every comment-only line. When the last
-message is empty, the writer adds one more delimiter so that the message survives re-reading. The
-probe (§7) says when each workaround can go.
+These go to the engine codec as they are. Until `2.0.0-alpha.24` three workarounds for #126 stood in
+between, for comments and for an empty last message; the probe (§7) checks that the codec still needs
+none.
 
 ### 4.2 Turtle and TriG
 
@@ -135,7 +132,7 @@ These are tokenised here, and each message is parsed by RDF4J's ordinary parser.
 - **Errors.** An unterminated string, IRI or label is an error.
 - **Stricter than the codec.** A delimiter is accepted only while the most recently announced
   label ends in `-messages`.
-- **RDF 1.2 syntax** that RDF4J 4.3.8 would misread or cannot read is refused with an error that
+- **RDF 1.2 syntax** that RDF4J 5.3.3 would misread or cannot read is refused with an error that
   names #133: `<<( )>>`, `<< >>`, `{| |}`, and a base direction such as `@ar--rtl`.
 
 The writers terminate every message with `MESSAGE`, so an empty last message round-trips. Each
@@ -159,7 +156,7 @@ backslash, or one of `` < > " { } | ^ ` ``).
 - Any other line L is converted as `{"@context": C, "@graph": L}` while C is set, and as itself
   otherwise. Its own `@context` applies to it alone.
 
-RDF4J 4.3.8 ships its own NDJSON-LD parser (`application/x-ld+ndjson`). It reads all lines as one
+RDF4J 5.3.3 ships its own NDJSON-LD parser (`application/x-ld+ndjson`). It reads all lines as one
 document, so it shares blank nodes across lines and knows no context messages. A test pins that
 behaviour, because it is the reason the parser is not used here.
 
@@ -189,38 +186,24 @@ document. The draft leaves some questions open; the choices made here are:
 - Blank nodes are scoped per message.
 - Remote contexts are never fetched. A context URL is served from a map the caller passes, and
   any other URL is an error.
-- **JSON-LD 1.0, not 1.1.** The processor implements JSON-LD 1.0 (#133).
-  - **Refused:** what it would drop or reject: JSON-LD 1.1 keywords, a term's scoped `@context`,
-    and a property-valued `@index`. The check reads keys without the context. It therefore also
-    refuses such a keyword when it is the key of an index map, where JSON-LD 1.0 would read it as
-    data.
-  - **Read with the 1.0 meaning, without an error.** Examples of input that 1.0 and 1.1 read
-    differently, measured against Titanium, a JSON-LD 1.1 processor (the list is not complete):
-    - any term works as a prefix of a compact IRI. In 1.1, a term does so only if it is
-      defined as a plain string ending in a gen-delim such as `/` or `#`, or has
-      `"@prefix": true`. So `"ex": "http://example.org/ns"`, or an expanded definition
-      `"ex": {"@id": "http://example.org/ns#"}`, makes `ex:foo` `http://example.org/nsfoo`
-      or `http://example.org/ns#foo` here, and leaves it `ex:foo` in 1.1;
-    - redefining a term that is itself a compact IRI, to an IRI other than its own expansion, is
-      accepted (1.1: an error);
-    - an `@id` of `"@foo"` (keyword-like) becomes an IRI (1.1: dropped);
-    - a JSON number written with a fraction or an exponent but with a whole value below
-      10²¹ (`1.0`, `1e2`, `1.5e2`) becomes `xsd:double` (1.1: `xsd:integer`);
-    - an integer of 10²¹ or more (`123456789012345678901234567890`) becomes `xsd:integer`
-      (1.1: `xsd:double`);
-    - a number that is not whole but rounds to a whole double (`1.000000000000000000001`,
-      `1e-400`) becomes `xsd:double` (1.1: `xsd:integer`);
-    - a double's lexical form: `0.30000000000000004` becomes `"3.0000000000000004E-1"` (1.1:
-      `"3.0E-1"`, 16 digits, a different value);
-    - a typed number keeps its JSON spelling: `{"@value": 1.0, "@type": "xsd:decimal"}` gives
-      `"1.0"` (1.1: `"1"`).
-  - **Numbers.** Otherwise every number is typed exactly as RDF4J types it read directly. A
-    floating-point number beyond `xsd:double` (`1e400`) is refused rather than read as the string
-    "Infinity"; an integer is kept exactly, up to Jackson's 1000 digits (see below).
-- **Invalid IRIs.** An `@id` with characters IRIs do not allow (`s t`) is percent-encoded, as RDF4J
-  does. The writers refuse such IRIs instead.
+- **JSON-LD 1.1,** since `2.0.0-alpha.24`; on earlier releases these readers were JSON-LD 1.0
+  processors, because RDF4J 4.3.8 was.
+  - **Scoped contexts, `@json`, `@import` and `@propagate`** are read. A term works as a prefix only
+    if 1.1 lets it: with `"ex": "http://example.org/ns"`, `ex:foo` stays `ex:foo`.
+  - **Refused:** `@direction`, also through a term defined for it (#133). A keyword-like value or key
+    such as `@foo` is an error of the processor's.
+  - **Numbers.** A number with a whole value below 10²¹ becomes `xsd:integer`, however it is written
+    (`1.0`, `1e2`), and any other an `xsd:double`. JSON-LD 1.1 works on doubles and 16 digits, so
+    `0.30000000000000004` becomes `"3.0E-1"`, `123456789012345678901234567890` becomes
+    `"1.234567890123457E29"^^xsd:double`, and `1e-400` becomes `"0"^^xsd:integer`. A typed number is
+    respelled too: `{"@value": 1.0, "@type": "xsd:decimal"}` gives `"1"`. To keep a spelling, write
+    the value as a string. A number beyond `xsd:double` (`1e400`) is refused.
+- **Invalid IRIs** are refused: RDF4J 5.3.3 rejects an absolute one with a character IRIs do not allow
+  (`http://e/s t`). It resolves a relative one (`s t`) to the base IRI itself, without an error, so
+  the reader refuses such a value of `@id` and `@type`. It does not see one behind an alias of those
+  keywords or in a term typed `@id`.
 - **Line size.** Jackson's limits apply to a line: 20 million characters in a string, nesting depth
-  1000, 1000 digits in a number. Direct RDF4J has the same limits.
+  1000, 1000 digits in a number.
 - **A question for the draft.** While a context C is set, a data line with its own `@graph`
   becomes a named graph with a blank-node name, because §2.2 wraps it in another `@graph`.
   JSON-LD 1.1 reads the wrapped document the same way. The code follows the draft as written.
@@ -262,12 +245,13 @@ normalisation leave them as they were.
   in linear time: the statements with blank nodes masked, the number of blank nodes, and each
   blank node's masked neighbourhood. A full graph-isomorphism check would take factorial time on
   alike blank nodes (eight took 20 s). The comparison is not an isomorphism test: it would miss a
-  rewiring that leaves each blank node's one-step neighbourhood the same. The RDF4J 4.3.8 writer's
+  rewiring that leaves each blank node's one-step neighbourhood the same. The RDF4J 5.3.3 writer's
   only change to blank-node structure is merging two blank nodes whose IDs it mangles to the same
   name, which lowers the blank-node count, and the comparison refuses that. A review fuzzed
   100,000 messages against an exact isomorphism check and found no wrong acceptance.
 - **`rdf:version`** is refused as a predicate (writer), and by the reader, outside the content of
-  an XML literal, as an element and as an attribute anywhere but `<rdf:RDF>`. RDF 1.2 XML makes it a syntax term; RDF4J 4.3.8 would read
+  an XML literal, as an element and as an attribute anywhere but `<rdf:RDF>`. RDF 1.2 XML makes it a syntax term;
+  RDF4J 5.3.3 would read
   `<rdf:Description rdf:version="1.2">` as an extra `rdf:version` triple, and write and read the
   predicate as an ordinary property.
 
@@ -306,7 +290,7 @@ Beside the suite, there are four more test classes:
 | Test class | Tests | What it covers |
 |---|---|---|
 | [`RdfMessageLogTest`](playground/src/test/java/org/cqels/playground/messages/io/RdfMessageLogTest.java) | 31 | Turtle/TriG token boundaries checked against RDF4J's own parse, prefix carry, version labels, the RDF 1.2 refusals, N-Quads triple terms, writer round trips |
-| [`JsonLdMessageLogTest`](playground/src/test/java/org/cqels/playground/messages/io/JsonLdMessageLogTest.java) | 20 | NDJSON line rules, context messages, offline contexts, JSON-LD 1.1 refusals (including a property-valued `@index`), numbers typed as direct RDF4J types them and those beyond `xsd:double`, YAML 1.2 scalars, tags, merge keys, versions and document rules, writer round trips (number spellings, unwritable IRIs) |
+| [`JsonLdMessageLogTest`](playground/src/test/java/org/cqels/playground/messages/io/JsonLdMessageLogTest.java) | 20 | NDJSON line rules, context messages, offline contexts, JSON-LD 1.1 features, the `@direction` and unusable-IRI refusals, number typing and numbers beyond `xsd:double`, YAML 1.2 scalars, tags, merge keys, versions and document rules, writer round trips (number spellings, unwritable IRIs) |
 | [`RdfXmlMessageLogTest`](playground/src/test/java/org/cqels/playground/messages/io/RdfXmlMessageLogTest.java) | 13 | inheritance and overrides, `xmlns=""`, character references, XML literals, content after the log, `rdf:version`, refusals, round trips, and the writer's read-back check (including its speed on 200 alike blank nodes and a ring of 200) |
 | [`SseMessageChannelTest`](playground/src/test/java/org/cqels/playground/messages/io/SseMessageChannelTest.java) | 4 | the event-stream rules, UTF-8 and CR line ends, case-insensitive media types, two clients in parallel, and a loopback run with both payload types |
 
@@ -360,10 +344,8 @@ figure the provenance records is taken for one the nanopublication asserts.
 - **RDF 1.2 reifiers, annotations and base direction, and triple terms outside N-Triples and
   N-Quads.** Those two formats carry a triple-term object since `2.0.0-alpha.23`, through the
   engine's codec; the codec rejects a base direction (`"x"@ar--rtl`: "literals here have none").
-  The other formats go through RDF4J 4.3.8, which predates RDF 1.2, so these are refused, not read
-  ([#133](https://github.com/cqels/CQELS4J/issues/133)). For the same reason the JSON-LD
-  readers are JSON-LD 1.0 processors: what 1.0 would drop is refused, and where 1.0 and 1.1 differ
-  in meaning, the 1.0 meaning applies (§4.3).
+  The other formats go through RDF4J 5.3.3, which does not read RDF 1.2, so these are refused, not read
+  ([#133](https://github.com/cqels/CQELS4J/issues/133)).
 - **Other transports.** The draft's WebSocket and MQTT examples (§4.1) are not built.
 - **Binary formats.** Jelly (§2.5) is not built.
 - **Profiles.** Once the draft's §3 is written, check this demo's reading in §2 (a window wider
@@ -374,19 +356,14 @@ figure the provenance records is taken for one the nanopublication asserts.
 
 [`CapabilityProbe`](playground/src/main/java/org/cqels/playground/probe/CapabilityProbe.java)
 (`scripts/ci/capability-probe.sh`, run on every PR) checks the engine gaps above in both
-directions, so this document and the workarounds cannot outlive a fix unnoticed. These four
-gaps are open on `2.0.0-alpha.23`:
+directions, so this document and the workarounds cannot outlive a fix unnoticed. One gap is open
+on `2.0.0-alpha.24`: #133, the engine's Turtle parser reading `<< s p o >>` as an RDF-star quoted
+triple, not an RDF 1.2 reifier.
 
-- #126, `MESSAGE # comment` rejected by the codec. A control checks that the same log without the
-  comment reads as two messages.
-- #126, a comment-only line after the last delimiter opening an empty message.
-- #126, a trailing empty message lost by `writeNQuads`.
-- #133, the engine's Turtle parser reading `<< s p o >>` as an RDF-star quoted triple, not an RDF
-  1.2 reifier.
-
-Two more were open before `2.0.0-alpha.23` and are fixed since; the probe now checks
-them as capabilities: `GRAPH ?g` inside `STREAM` reads a pushed quad's graph name (#125), and the
-codec writes a triple-term object as `<<( … )>>` and reads it back (#133).
+Others are fixed, and the probe now checks them as capabilities. Since `2.0.0-alpha.24` the codec
+reads `MESSAGE # comment`, opens no message for a comment-only line after the last delimiter, and
+keeps a trailing empty message (#126). Since `2.0.0-alpha.23` `GRAPH ?g` inside
+`STREAM` reads a pushed quad's graph name (#125), and the codec writes a triple-term object as `<<( … )>>` and reads it back (#133).
 
 As capabilities the demos rely on, the probe also checks that the codec keeps empty messages,
 scopes blank nodes per message and keeps a quad's graph name, and that a continuous `CONSTRUCT`

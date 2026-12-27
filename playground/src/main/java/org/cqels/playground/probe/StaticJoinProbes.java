@@ -430,7 +430,7 @@ final class StaticJoinProbes {
     }
 
     /**
-     * #86, measured on 2.0.0-alpha.23 (and the same on alpha.21 and alpha.22): a triple inside
+     * #86, measured on 2.0.0-alpha.24 (and the same on alpha.21 and alpha.22): a triple inside
      * {@code FILTER NOT EXISTS} whose subject is a variable not yet bound there never matches, so
      * the filter removes nothing. The store says {@code br1} is a breach of {@code si1}; elements
      * name {@code si1} then {@code si2}. {@code { ?b ex:stageInstance ?si ; ex:objective ex:breach }}

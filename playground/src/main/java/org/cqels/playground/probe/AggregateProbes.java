@@ -89,7 +89,7 @@ final class AggregateProbes {
     }
 
     /**
-     * Still measured on 2.0.0-alpha.23; upstream listed it as a known issue since 2.0.0-alpha.22: {@code ORDER BY}, {@code MIN} and
+     * Still measured on 2.0.0-alpha.24; upstream listed it as a known issue since 2.0.0-alpha.22: {@code ORDER BY}, {@code MIN} and
      * {@code MAX} still compare durations as text, although a {@code FILTER} now compares them by
      * value. Measured: {@code MAX} over {@code PT9S} then {@code PT10S} under {@code [TRIPLES 3]}
      * reports {@code PT9S}.
@@ -213,7 +213,7 @@ final class AggregateProbes {
     }
 
     /**
-     * Still measured on 2.0.0-alpha.23; upstream listed it as a known issue since 2.0.0-alpha.22: a {@code GROUP BY} key holds a literal's
+     * Still measured on 2.0.0-alpha.24; upstream listed it as a known issue since 2.0.0-alpha.22: a {@code GROUP BY} key holds a literal's
      * label without its language tag or datatype. Measured: {@code "cat"@en} then {@code "cat"@fr}
      * under {@code [TRIPLES 3]}, grouped by the literal, end in one group of 2.
      *

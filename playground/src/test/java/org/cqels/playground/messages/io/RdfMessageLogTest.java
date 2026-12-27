@@ -66,7 +66,7 @@ class RdfMessageLogTest {
 
     @Test
     void ntriplesMessageFollowedByCommentIsADelimiter() {
-        // The spec's own example; the engine codec alone rejects it (#126).
+        // The spec's own example; the engine codec rejected it before 2.0.0-alpha.24 (#126).
         String log = V + NT_A + "MESSAGE\nMESSAGE\n"
                 + "MESSAGE # last delimiter ignored, as it is not followed by statements or delimiters\n";
         assertEquals(List.of(1, 0, 0), sizes(nt(log)));
@@ -432,7 +432,7 @@ class RdfMessageLogTest {
 
     @Test
     void rdf12SyntaxThatRdf4jWouldMisreadIsRefused() {
-        // #133: RDF4J 4.3.8 cannot parse <<( )>> and reads << >>, {| |} and @ar--rtl as other data
+        // #133: RDF4J 5.3.3 cannot parse <<( )>> and reads << >>, {| |} and @ar--rtl as other data
         String prologue = "PREFIX ex: <http://e/>\n";
         for (String fragment : List.of(
                 "ex:s ex:p <<( ex:a ex:b ex:c )>> .\n",

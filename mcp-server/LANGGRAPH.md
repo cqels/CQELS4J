@@ -94,9 +94,8 @@ lifetime of the process is the lifetime of the memory:
 - A plain config dict also works (`MCPAdapter({"mcpServers": {"cqels": {"command": "java", "args":
   ["-jar", JAR]}}})`); stop its server with `await adapter.client.close()`. With several servers in
   one config, tool names are prefixed with the server name (`cqels_store_memory`).
-- This hands the model every tool, including administrative ones such as `set_access_policy` and
-  `forget_memory`. That is fine for a trusted, single-user agent; before other people use it, replace
-  it with narrower tools of your own, as shown in section 9.
+- This hands the model every tool, including administrative ones such as `forget_memory`.
+  That is fine for a trusted, single-user agent; before other people use it, replace it with narrower tools of your own, as shown in section 9.
 - To share one memory between several agents or processes, or to keep it running independently of
   your Python code, run the server over HTTP (section 8).
 
@@ -116,7 +115,7 @@ lifetime of the process is the lifetime of the memory:
 
 ## 3. The tool surface
 
-25 tools, grouped by the kind of memory they serve:
+24 tools, grouped by the kind of memory they serve:
 
 | Group | Tools |
 |---|---|
@@ -126,7 +125,6 @@ lifetime of the process is the lifetime of the memory:
 | **Procedural** | `save_procedure`, `list_procedures`, `run_procedure` |
 | **Working / GraphRAG** | `assemble_context` |
 | **Decision lineage** | `explain_decision`, `recall_decisions` |
-| **Governance** | `set_access_policy` |
 | **Streams and watches** | `create_stream`, `remove_stream`, `push_stream_events`, `register_stream_query`, `validate_stream_query`, `forget_stream_query`, `watch_invariant`, `register_rules` |
 | **One-shot analysis** | `query`, `reason`, `validate`, `solve` |
 
@@ -337,8 +335,15 @@ is rebuilt at start from the long-term and `cqels://memory/user/…` graphs
 (`CQELS_MCP_SEMANTIC_INDEX_PATH` keeps it on disk), so text recall reaches older facts there. Facts
 in other named graphs are not re-indexed. A raw-SPARQL `forget_memory` leaves the index stale: an
 in-memory index until the next start, a durable one even across a restart (measured on
-`2.0.0-alpha.23`, text recall still returned the deleted fact after a clean restart), so stop the
+`2.0.0-alpha.24`, text recall still returned the deleted fact after a clean restart), so stop the
 server, delete the index directory and start it again.
+
+> **On JDK 21 and later the published `-shaded` jar does not start with
+> `CQELS_MCP_SEMANTIC_INDEX_PATH` set** (`ClassNotFoundException:
+> org.apache.lucene.store.MemorySegmentIndexInputProvider`; measured on `2.0.0-alpha.24` with JDK 21,
+> 24 and 25, while JDK 17 works). Add
+> `-Dorg.apache.lucene.store.MMapDirectory.enableMemorySegments=false` before `-jar` (measured with
+> JDK 24), or use JDK 17.
 
 `CQELS_MCP_STORAGE_BACKEND` / `CQELS_MCP_STORAGE_PATH` are a different setting: they journal
 *stream* data and do not persist stored facts.
@@ -393,18 +398,29 @@ Graphs organise; they do not isolate. A `pattern` recall reads `cqels://memory/l
 go when you give no `graph`) plus *all* `cqels://memory/user/…` graphs, so scope reads with SPARQL as
 above, or enforce isolation with a policy.
 
-**Statement-level access control.** Label statements when you store them, grant labels to roles,
-and recall as a role:
+**Statement-level access control.** Grant labels to roles in the server's configuration, label
+statements when you store them, and recall as a role. Since `2.0.0-alpha.24` the policy is set in the
+environment, stored at every start:
+
+```python
+cqels = Client(StdioTransport(
+    command="java", args=["-jar", JAR],
+    env={"CQELS_MCP_ACCESS_POLICY": "hr=hr,*"},   # role=label,label;role=label
+))
+```
 
 ```python
 await t["store_memory"].ainvoke({
     "facts": [{"subject": "ex:Alice", "predicate": "ex:salary", "object": "120000"}],
     "meta": {"accessLabel": "hr"}})
-await t["set_access_policy"].ainvoke({"role": "hr", "labels": ["hr", "*"]})
 
 await t["recall_memory"].ainvoke({"pattern": {"subject": "ex:Alice"}, "role": "hr"})   # sees the salary
 await t["recall_memory"].ainvoke({"pattern": {"subject": "ex:Alice"}, "role": "eng"})  # sees nothing
 ```
+
+> **`set_access_policy` is off by default since `2.0.0-alpha.24`,** because any client that can call it
+> can grant itself every label. `CQELS_MCP_ACCESS_POLICY_TOOL=true` offers it again. A policy already
+> in a persistent store stays in force either way.
 
 > **Setting a policy locks the server down, and it cannot be undone.** Once any policy exists, the
 > only read left is `recall_memory` with a `pattern` and a `role`. Writes still work (`store_memory`,

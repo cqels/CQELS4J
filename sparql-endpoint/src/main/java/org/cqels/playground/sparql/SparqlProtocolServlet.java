@@ -83,7 +83,7 @@ import java.util.function.Supplier;
  * (result-writer registries, Rio, the query API) behind a plain {@code jakarta.servlet}. It is
  * not RDF4J Server: no repository management, no transactions, no Workbench. The only code that
  * duplicates RDF4J is this adapter from HTTP to the query API, which RDF4J ships only as a
- * Spring MVC controller on {@code javax.servlet} (4.3.8) and which therefore cannot be mounted
+ * Spring MVC controller on {@code javax.servlet} (4.3.8 and 5.3.3) and which therefore cannot be mounted
  * in the {@code jakarta} Jetty that {@code cqels-mcp} embeds.
  *
  * <p><strong>Why it takes a {@code Supplier<Repository>} and not a store path.</strong> A
@@ -146,12 +146,12 @@ import java.util.function.Supplier;
  * that graph in the repository is rolled back with a 403, whatever syntax put it there.
  *
  * <p><strong>Why there are query slots.</strong> {@code setMaxExecutionTime} is checked by RDF4J
- * at operator boundaries. Measured on 4.3.8's memory store with a 1-second limit over 300
- * triples: a streaming 4-way cross product and an {@code ORDER BY} over it stop within 1.1 s, a
- * {@code COUNT} over a 3-way cross product stops after 3 s, and a {@code COUNT} over the 4-way
- * cross product does not stop at all — not for the limit, not when the connection is closed from
- * another thread, not when its thread is interrupted. Such a query holds its thread until it
- * finishes. The slots bound how many can; the rest are told to retry, and {@code /health}
+ * at operator boundaries. Measured on RDF4J 5.3.3's memory store with a 1-second limit over 300
+ * triples, a streaming 4-way cross product, an {@code ORDER BY} over it and a {@code COUNT} over
+ * a 3-way or 4-way one all stop after 1.0 s. On RDF4J 4.3.8 the 4-way {@code COUNT} did not stop
+ * at all — not for the limit, not when the connection was closed from another thread, not when
+ * its thread was interrupted — and an operator that does not check the limit would still hold its
+ * thread until it finishes. The slots bound how many can; the rest are told to retry, and {@code /health}
  * stays reachable because it needs no slot.
  */
 public final class SparqlProtocolServlet extends HttpServlet {
@@ -1050,7 +1050,7 @@ public final class SparqlProtocolServlet extends HttpServlet {
                 return false;
             }
             // The engine sees the change on its next element: it listens to its own Sail for
-            // lookup-cache invalidation (measured on 2.0.0-alpha.23, even under FROM <g> CACHE 5m).
+            // lookup-cache invalidation (measured on 2.0.0-alpha.24, even under FROM <g> CACHE 5m).
             commitGate.readLock().lock();
             try {
                 if (!Long.valueOf(generation.get()).equals(req.getAttribute(GENERATION))) {
@@ -1190,8 +1190,8 @@ public final class SparqlProtocolServlet extends HttpServlet {
     /**
      * What a LOAD's parser may reach beyond the bytes it was given — nothing but what
      * {@link #fetch} allows. Found in co-review of #123: a JSON-LD document's {@code @context}
-     * URL is fetched by jsonld-java's own loader, which read {@code file:///…} and waited past
-     * the deadline. RDF/XML and TriX get no doctype and no external entities, so an entity
+     * URL is fetched by the JSON-LD processor's own loader, which (jsonld-java, RDF4J 4.3.8) read
+     * {@code file:///…} and waited past the deadline. RDF/XML and TriX get no doctype and no external entities, so an entity
      * naming a local file cannot pull it in either.
      */
     private static void restrict(org.eclipse.rdf4j.rio.ParserConfig config, ContextLoader contexts) {

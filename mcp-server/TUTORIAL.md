@@ -18,7 +18,7 @@ cases. Each one gives:
 - the result.
 
 Every result below was measured against `cqels-mcp-server.jar` built from this repository at
-`2.0.0-alpha.23`. Claude may name things differently from the calls shown here; the shape of the
+`2.0.0-alpha.24`. Claude may name things differently from the calls shown here; the shape of the
 calls and the results are what matter.
 
 ## 1. Set up

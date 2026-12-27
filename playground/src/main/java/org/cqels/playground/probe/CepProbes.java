@@ -22,6 +22,39 @@ final class CepProbes {
     }
 
     /**
+     * #87, fixed since 2.0.0-alpha.24: a {@code SEQ} argument with one triple pattern fires on an
+     * element pushed as a collection, of one statement or of several. Before, it fired only on an
+     * element pushed as a single statement; that form is the control.
+     */
+    static boolean singlePatternEventFiresOnCollection() throws Exception {
+        return "[1, 1, 1]".equals(List.of(collectionMatches(0), collectionMatches(1), collectionMatches(2)).toString());
+    }
+
+    /** The matches of {@code SEQ(?a ; ?b)}: each event pushed alone (0), or in a collection of {@code size}. */
+    private static int collectionMatches(int size) throws Exception {
+        List<Object> out = new CopyOnWriteArrayList<>();
+        try (CQELSEngine engine = CQELSEngine.builder().id("probe-cep-collection-" + size).withMemoryStore().build()) {
+            DataStream stream = engine.createStream("S");
+            engine.registerCepQuery("REGISTER QUERY C AS SELECT ?a ?b FROM STREAM S [RANGE 30s] WHERE { STREAM S { "
+                    + "?a <" + C + "kind> <" + C + "A> . ?b <" + C + "kind> <" + C + "B> } FILTER(SEQ(?a ; ?b)) }", out::add);
+            engine.start();
+            long t = 1000;
+            for (String kind : List.of("A", "B")) {
+                Statement event = VF.createStatement(VF.createIRI(C + "e" + kind), VF.createIRI(C + "kind"), VF.createIRI(C + kind));
+                Statement extra = VF.createStatement(VF.createIRI(C + "e" + kind), VF.createIRI(C + "note"), VF.createLiteral("n"));
+                if (size == 0) {
+                    stream.push(event, t);
+                } else {
+                    stream.push(size == 1 ? List.of(event) : List.of(event, extra), t);
+                }
+                t += 1000;
+            }
+            Thread.sleep(300);
+        }
+        return out.size();
+    }
+
+    /**
      * #74, fixed since 2.0.0-alpha.22: a {@code SEQ} argument must be the subject of a triple pattern
      * (CQELS-QL_SPEC.md §7), and one that is not is refused at registration. On alpha.21 it
      * registered and matched any element. Both measured forms are checked — the variable mentioned

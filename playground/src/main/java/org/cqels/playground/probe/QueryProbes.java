@@ -262,7 +262,7 @@ final class QueryProbes {
     }
 
     /**
-     * Measured on 2.0.0-alpha.23 (and the same on alpha.21 and alpha.22): {@code =} compares a language-tagged
+     * Measured on 2.0.0-alpha.24 (and the same on alpha.21 and alpha.22): {@code =} compares a language-tagged
      * literal by its label, so {@code "cat"@en = "cat"@fr} holds and {@code !=} does not. In SPARQL
      * 1.1 the two are distinct terms, so {@code =} must not hold; RDF4J's own evaluator, the
      * reference used here, answers {@code =} false and {@code !=} true.
