@@ -16,7 +16,7 @@
     <properties>
         <maven.compiler.release>17</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <cqels.version>2.0.0-alpha.23</cqels.version>
+        <cqels.version>2.0.0-alpha.24</cqels.version>
         <!-- Must equal the Jetty that org.cqels:cqels-mcp embeds at the pinned engine version
              (12.0.40 at 2.0.0-alpha.23), so the servlet can mount into the MCP server's Jetty
              unchanged through its mount point (cqels/claude#1387, since 2.0.0-alpha.23). Two Jetty
@@ -25,7 +25,7 @@
         <jetty.version>12.0.40</jetty.version>
         <!-- The RDF4J the engine is built on. Any RDF4J module declared here must be this
              version so there is exactly one RDF4J on the classpath. -->
-        <rdf4j.version>4.3.8</rdf4j.version>
+        <rdf4j.version>5.3.3</rdf4j.version>
         <mainClass>org.cqels.playground.sparql.SparqlEndpointLauncher</mainClass>
     </properties>
 

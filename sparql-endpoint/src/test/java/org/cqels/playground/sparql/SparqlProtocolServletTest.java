@@ -41,7 +41,7 @@ class SparqlProtocolServletTest {
     /** A started endpoint: engine, Jetty, base URL of the servlet. */
     record Endpoint(CQELSEngine engine, Server server, String url) implements AutoCloseable {
         static Endpoint start(EndpointOptions options, int seedTriples) throws Exception {
-            CQELSEngine engine = CQELSEngine.builder().id("t-" + System.nanoTime()).withMemoryStore().build();
+            CQELSEngine engine = memoryEngine();
             try (RepositoryConnection c = engine.getRepository().getConnection()) {
                 c.add(iri("EV-7Q2"), iri("depot"), iri("North"));
                 c.add(iri("EV-3K8"), iri("depot"), iri("West"));
@@ -73,6 +73,13 @@ class SparqlProtocolServletTest {
      */
     static EndpointOptions federated() {
         return EndpointOptions.defaults().withFederationEnabled(true).withFederationDestinations(List.of("*"));
+    }
+
+    /** An engine whose own store runs SERVICE as the launcher sets it up; by default the engine refuses it. */
+    private static CQELSEngine memoryEngine() {
+        CQELSEngine engine = CQELSEngine.builder().id("t-" + System.nanoTime()).withMemoryStore().build();
+        SparqlEndpointLauncher.useRdf4jService(engine.getRepository());
+        return engine;
     }
 
     @BeforeAll
@@ -596,7 +603,7 @@ class SparqlProtocolServletTest {
 
     @Test
     void concurrencyCapAnswers503WithRetryAfterAtOnce() throws Exception {
-        CQELSEngine engine = CQELSEngine.builder().id("t-" + System.nanoTime()).withMemoryStore().build();
+        CQELSEngine engine = memoryEngine();
         engine.start();
         SlotHolder holder = new SlotHolder(engine, 1);
         Server server = SparqlEndpointLauncher.startServer(holder, null, "127.0.0.1", 0,
@@ -623,7 +630,7 @@ class SparqlProtocolServletTest {
     /** With every slot held and the smallest pool start-up accepts, rejections and /health still answer. */
     @Test
     void fullSlotsLeaveHealthAndRejectionReachableAtTheMinimumPool() throws Exception {
-        CQELSEngine engine = CQELSEngine.builder().id("t-" + System.nanoTime()).withMemoryStore().build();
+        CQELSEngine engine = memoryEngine();
         engine.start();
         int slots = 3;
         Server probe = SparqlEndpointLauncher.startServer(engine::getRepository, null, "127.0.0.1", 0,
@@ -658,7 +665,7 @@ class SparqlProtocolServletTest {
 
     @Test
     void fewerThreadsThanSlotsIsRefusedAtStartUp() throws Exception {
-        CQELSEngine engine = CQELSEngine.builder().id("t-" + System.nanoTime()).withMemoryStore().build();
+        CQELSEngine engine = memoryEngine();
         try {
             var e = assertThrows(IllegalStateException.class, () -> SparqlEndpointLauncher.startServer(engine,
                     "127.0.0.1", 0, EndpointOptions.defaults().withMaxConcurrentQueries(16), 8, false));
@@ -932,7 +939,7 @@ class SparqlProtocolServletTest {
     /** An OutOfMemoryError gets a plain answer and gives its slot back; the supplier stands in for a heap blow-up. */
     @Test
     void runningOutOfHeapIsAnsweredAndTheSlotReturned() throws Exception {
-        CQELSEngine engine = CQELSEngine.builder().id("t-" + System.nanoTime()).withMemoryStore().build();
+        CQELSEngine engine = memoryEngine();
         engine.start();
         java.util.concurrent.atomic.AtomicInteger calls = new java.util.concurrent.atomic.AtomicInteger();
         java.util.function.Supplier<org.eclipse.rdf4j.repository.Repository> blowsUpOnce = () -> {
@@ -2083,7 +2090,7 @@ class SparqlProtocolServletTest {
         var remote = serve(java.util.Map.of("/fast", respond(200, "application/sparql-results+json",
                 "{\"head\":{\"vars\":[]},\"results\":{\"bindings\":[]}}", 0)));
         var manager = new org.eclipse.rdf4j.http.client.SharedHttpClientSessionManager();
-        CQELSEngine engine = CQELSEngine.builder().id("t-" + System.nanoTime()).withMemoryStore().build();
+        CQELSEngine engine = memoryEngine();
         engine.start();
         String q = "SELECT * WHERE { SERVICE <" + base(remote) + "/fast> { ?s ?p ?o } }";
         try {
@@ -2105,7 +2112,7 @@ class SparqlProtocolServletTest {
             manager.shutDown();
         }
         // the servlet mounted without limitOutboundRequests: SERVICE waits for it
-        CQELSEngine bare = CQELSEngine.builder().id("t-" + System.nanoTime()).withMemoryStore().build();
+        CQELSEngine bare = memoryEngine();
         bare.start();
         Server server = SparqlEndpointLauncher.startServer(bare::getRepository, null, "127.0.0.1", 0,
                 federated(), 64, false);
@@ -2309,7 +2316,7 @@ class SparqlProtocolServletTest {
     /** The refusal was in main only, so a program embedding through startServer opened an unauthenticated 0.0.0.0. */
     @Test
     void startServerItselfRefusesAnUnauthenticatedRemoteBind() throws Exception {
-        CQELSEngine engine = CQELSEngine.builder().id("t-" + System.nanoTime()).withMemoryStore().build();
+        CQELSEngine engine = memoryEngine();
         try {
             var e = assertThrows(IllegalStateException.class, () -> SparqlEndpointLauncher.startServer(engine,
                     "0.0.0.0", 0, EndpointOptions.defaults(), 64, false));
@@ -2626,7 +2633,7 @@ class SparqlProtocolServletTest {
 
     @Test
     void healthAndReadySayWhatIsWrong() throws Exception {
-        CQELSEngine engine = CQELSEngine.builder().id("t-" + System.nanoTime()).withMemoryStore().build();
+        CQELSEngine engine = memoryEngine();
         engine.start();
         Server server = SparqlEndpointLauncher.startServer(engine, "127.0.0.1", 0,
                 EndpointOptions.defaults().withMaxConcurrentQueries(1), 64, false);
@@ -2691,7 +2698,7 @@ class SparqlProtocolServletTest {
     /** Jetty's stop cut every request in progress off at once; it now lets them finish, refusing new ones. */
     @Test
     void stopLetsARequestInProgressFinish() throws Exception {
-        CQELSEngine engine = CQELSEngine.builder().id("t-" + System.nanoTime()).withMemoryStore().build();
+        CQELSEngine engine = memoryEngine();
         engine.start();
         Server server = SparqlEndpointLauncher.startServer(engine, "127.0.0.1", 0,
                 EndpointOptions.defaults().withShutdownSeconds(15), 64, false);
@@ -2745,7 +2752,7 @@ class SparqlProtocolServletTest {
 
     @Test
     void stopCutsOffWhatOutlivesTheDrain() throws Exception {
-        CQELSEngine engine = CQELSEngine.builder().id("t-" + System.nanoTime()).withMemoryStore().build();
+        CQELSEngine engine = memoryEngine();
         engine.start();
         Server server = SparqlEndpointLauncher.startServer(engine, "127.0.0.1", 0,
                 EndpointOptions.defaults().withShutdownSeconds(1).withMaxUploadSeconds(0), 64, false);
@@ -2772,7 +2779,7 @@ class SparqlProtocolServletTest {
      */
     @Test
     void anUpdateCutOffByTheStopIsRolledBack() throws Exception {
-        CQELSEngine engine = CQELSEngine.builder().id("t-" + System.nanoTime()).withMemoryStore().build();
+        CQELSEngine engine = memoryEngine();
         engine.start();
         SlotHolder holder = new SlotHolder(engine, 1);
         holder.deaf = true;   // otherwise Jetty's interrupt on stop fails the update before it gets to commit
@@ -2830,7 +2837,7 @@ class SparqlProtocolServletTest {
         // and returns normally. That answer is only buffered (RDF4J's result writers flush the
         // stream themselves, so a 200 would fail inside the servlet, where a filter could see it):
         // Jetty's completion, after every filter has returned, is what tries to send it, and fails.
-        CQELSEngine engine = CQELSEngine.builder().id("t-" + System.nanoTime()).withMemoryStore().build();
+        CQELSEngine engine = memoryEngine();
         engine.start();
         SlotHolder holder = new SlotHolder(engine, 1);
         Server server = SparqlEndpointLauncher.startServer(holder, null, "127.0.0.1", 0, EndpointOptions.defaults(), 64, false);

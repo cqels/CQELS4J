@@ -1195,7 +1195,7 @@ public final class SparqlProtocolServlet extends HttpServlet {
      * naming a local file cannot pull it in either.
      */
     private static void restrict(org.eclipse.rdf4j.rio.ParserConfig config, ContextLoader contexts) {
-        config.set(org.eclipse.rdf4j.rio.helpers.JSONLDSettings.DOCUMENT_LOADER, contexts);
+        config.set(org.eclipse.rdf4j.rio.jsonld.JSONLDSettings.DOCUMENT_LOADER, contexts);
         config.set(org.eclipse.rdf4j.rio.helpers.XMLParserSettings.SECURE_PROCESSING, true);
         config.set(org.eclipse.rdf4j.rio.helpers.XMLParserSettings.DISALLOW_DOCTYPE_DECL, true);
         config.set(org.eclipse.rdf4j.rio.helpers.XMLParserSettings.LOAD_EXTERNAL_DTD, false);
@@ -1204,7 +1204,7 @@ public final class SparqlProtocolServlet extends HttpServlet {
     }
 
     /** Remote JSON-LD contexts, fetched like the LOAD source: http(s) only, capped, within the same deadline. */
-    private final class ContextLoader extends com.github.jsonldjava.core.DocumentLoader {
+    private final class ContextLoader implements no.hasmac.jsonld.loader.DocumentLoader {
         private final long deadline;
         volatile boolean timedOut;
         /** A context, or its alternate, that the federation destinations do not admit. */
@@ -1217,17 +1217,18 @@ public final class SparqlProtocolServlet extends HttpServlet {
         }
 
         @Override
-        public com.github.jsonldjava.core.RemoteDocument loadDocument(String url)
-                throws com.github.jsonldjava.core.JsonLdError {
-            var refused = com.github.jsonldjava.core.JsonLdError.Error.LOADING_REMOTE_CONTEXT_FAILED;
-            String lower = url == null ? "" : url.toLowerCase(Locale.ROOT);
+        public no.hasmac.jsonld.document.Document loadDocument(java.net.URI uri,
+                no.hasmac.jsonld.loader.DocumentLoaderOptions options) throws no.hasmac.jsonld.JsonLdError {
+            var refused = no.hasmac.jsonld.JsonLdErrorCode.LOADING_REMOTE_CONTEXT_FAILED;
+            String url = String.valueOf(uri);
+            String lower = url.toLowerCase(Locale.ROOT);
             if (!lower.startsWith("http://") && !lower.startsWith("https://")) {
-                throw new com.github.jsonldjava.core.JsonLdError(refused, "only http and https contexts: " + url);
+                throw new no.hasmac.jsonld.JsonLdError(refused, "only http and https contexts: " + url);
             }
             try {
                 var fetched = fetch(url, "application/ld+json, application/json;q=0.9", deadline);
                 if (fetched.statusCode() / 100 != 2) {
-                    throw new com.github.jsonldjava.core.JsonLdError(refused, url + " answered HTTP " + fetched.statusCode());
+                    throw new no.hasmac.jsonld.JsonLdError(refused, url + " answered HTTP " + fetched.statusCode());
                 }
                 // A context page that is not JSON may point at its JSON-LD with
                 // Link: <…>; rel="alternate"; type="application/ld+json" (JSON-LD 1.1 §9.4.4),
@@ -1246,27 +1247,28 @@ public final class SparqlProtocolServlet extends HttpServlet {
                         String next = fetched.uri().resolve(alternate.get()).toString();
                         String lowerNext = next.toLowerCase(Locale.ROOT);
                         if (!lowerNext.startsWith("http://") && !lowerNext.startsWith("https://")) {
-                            throw new com.github.jsonldjava.core.JsonLdError(refused, "only http and https contexts: " + next);
+                            throw new no.hasmac.jsonld.JsonLdError(refused, "only http and https contexts: " + next);
                         }
                         fetched = fetch(next, "application/ld+json, application/json;q=0.9", deadline);
                         if (fetched.statusCode() / 100 != 2) {
-                            throw new com.github.jsonldjava.core.JsonLdError(refused, next + " answered HTTP " + fetched.statusCode());
+                            throw new no.hasmac.jsonld.JsonLdError(refused, next + " answered HTTP " + fetched.statusCode());
                         }
                     }
                 }
-                return new com.github.jsonldjava.core.RemoteDocument(url,
-                        com.github.jsonldjava.utils.JsonUtils.fromInputStream(new java.io.ByteArrayInputStream(decoded(fetched))));
+                var document = no.hasmac.jsonld.document.JsonDocument.of(new java.io.ByteArrayInputStream(decoded(fetched)));
+                document.setDocumentUrl(uri);
+                return document;
             } catch (java.util.concurrent.TimeoutException e) {
                 timedOut = true;
-                throw new com.github.jsonldjava.core.JsonLdError(refused, url + " did not answer in time");
+                throw new no.hasmac.jsonld.JsonLdError(refused, url + " did not answer in time");
             } catch (DestinationRefused e) {
                 this.refused = e;
-                throw new com.github.jsonldjava.core.JsonLdError(refused, e.getMessage());
+                throw new no.hasmac.jsonld.JsonLdError(refused, e.getMessage());
             } catch (Stopping e) {
                 stopping = true;
-                throw new com.github.jsonldjava.core.JsonLdError(refused, e.getMessage());
+                throw new no.hasmac.jsonld.JsonLdError(refused, e.getMessage());
             } catch (IOException | IllegalArgumentException e) {
-                throw new com.github.jsonldjava.core.JsonLdError(refused, url + ": " + e.getMessage());
+                throw new no.hasmac.jsonld.JsonLdError(refused, url + ": " + e.getMessage());
             }
         }
     }

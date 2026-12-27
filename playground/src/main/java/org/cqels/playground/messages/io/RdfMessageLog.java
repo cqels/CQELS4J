@@ -8,7 +8,6 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.regex.Pattern;
 
 import org.cqels.stream.codec.RdfMessageCodec;
 import org.eclipse.rdf4j.model.Model;
@@ -35,13 +34,10 @@ import org.eclipse.rdf4j.rio.turtle.TurtleWriterSettings;
  * <p><strong>What is the engine's and what is this class's.</strong>
  * <ul>
  *   <li><em>N-Triples and N-Quads</em> are the engine's: {@link RdfMessageCodec#parseNQuads} and
- *       {@link RdfMessageCodec#writeNQuads} (cqels-core). This class adds workarounds for three
- *       codec gaps, all tracked in <a href="https://github.com/cqels/CQELS4J/issues/126">#126</a>:
- *       before parsing it removes a comment that follows {@code MESSAGE} on the same line (the
- *       codec rejects it) and every comment-only line (the codec opens an empty message for one
- *       after the last delimiter); and when the last message is empty it writes one more
- *       delimiter, which the codec's writer omits, so that the empty message survives
- *       re-reading. Since {@code 2.0.0-alpha.23} the codec reads and writes an RDF 1.2 triple term
+ *       {@link RdfMessageCodec#writeNQuads} (cqels-core). Since {@code 2.0.0-alpha.24} the
+ *       codec reads comments and keeps an empty last message
+ *       (<a href="https://github.com/cqels/CQELS4J/issues/126">#126</a>), so this class adds
+ *       nothing to it for these two. Since {@code 2.0.0-alpha.23} the codec reads and writes an RDF 1.2 triple term
  *       {@code <<( s p o )>>} in the object position
  *       (<a href="https://github.com/cqels/CQELS4J/issues/133">#133</a>), so these two formats
  *       carry one; the others refuse it.</li>
@@ -93,13 +89,6 @@ public final class RdfMessageLog {
     /** The version label this class writes. */
     public static final String VERSION_LABEL = "1.2-messages";
 
-    /** {@code MESSAGE} followed, with or without a space, by a comment on the same line (#126). */
-    private static final Pattern MESSAGE_WITH_COMMENT =
-            Pattern.compile("(?m)^([ \\t]*MESSAGE)[ \\t]*#[^\\r\\n]*$");
-
-    /** A line holding only a comment. In N-Triples/N-Quads no statement can start with '#'. */
-    private static final Pattern COMMENT_ONLY_LINE = Pattern.compile("(?m)^[ \\t]*#[^\\r\\n]*$");
-
     // ------------------------------------------------------------------------------------ reading
 
     /**
@@ -113,9 +102,7 @@ public final class RdfMessageLog {
      */
     public static List<List<Statement>> parse(String log, RDFFormat format, String baseIri) {
         if (format.equals(RDFFormat.NTRIPLES) || format.equals(RDFFormat.NQUADS)) {
-            String cleaned = MESSAGE_WITH_COMMENT.matcher(log).replaceAll("$1");
-            cleaned = COMMENT_ONLY_LINE.matcher(cleaned).replaceAll("");
-            return RdfMessageCodec.parseNQuads(cleaned);
+            return RdfMessageCodec.parseNQuads(log);
         }
         if (format.equals(RDFFormat.TURTLE) || format.equals(RDFFormat.TRIG)) {
             return parseTurtleFamily(log, format, baseIri);
@@ -156,20 +143,15 @@ public final class RdfMessageLog {
     // ------------------------------------------------------------------------------------ writing
 
     /**
-     * Write an N-Quads RDF Message Log with the engine's writer, adding a final delimiter when the
-     * last message is empty so that it survives re-reading (#126). Named graphs are kept, and so
-     * is a triple term in the object position, which the engine's writer writes as RDF 1.2's
+     * Write an N-Quads RDF Message Log with the engine's writer. An empty last message survives
+     * re-reading (#126, since {@code 2.0.0-alpha.24}). Named graphs are kept, and so is a triple term in the object position, which the engine's writer writes as RDF 1.2's
      * {@code <<( s p o )>>} since {@code 2.0.0-alpha.23} (#133).
      *
      * @throws IllegalArgumentException if a statement holds a triple term as its subject (#133)
      */
     public static String writeNQuads(List<? extends Collection<Statement>> messages) {
         checkWritable(messages, true, "N-Quads", true);
-        String log = RdfMessageCodec.writeNQuads(messages);
-        if (!messages.isEmpty() && messages.get(messages.size() - 1).isEmpty()) {
-            log = (log.endsWith("\n") ? log : log + "\n") + "MESSAGE\n";
-        }
-        return log;
+        return RdfMessageCodec.writeNQuads(messages);
     }
 
     /**

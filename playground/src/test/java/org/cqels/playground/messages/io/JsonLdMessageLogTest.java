@@ -104,22 +104,43 @@ class JsonLdMessageLogTest {
     }
 
     @Test
-    void jsonLd11FeaturesAreRefusedNotDropped() {
+    void jsonLd11FeaturesAreRead() {
+        Map<String, List<String>> objects = new java.util.LinkedHashMap<>();
+        objects.put("{\"@context\":{\"@version\":1.1},\"@id\":\"http://e/s\",\"http://e/p\":\"v\"}", List.of("v"));
+        objects.put("{\"@id\":\"http://e/s\",\"@included\":[{\"@id\":\"http://e/t\",\"http://e/p\":\"v\"}]}", List.of("v"));
+        objects.put("{\"@context\":{\"t\":{\"@id\":\"http://e/t\",\"@context\":{\"q\":\"http://e/q\"}}},"
+                + "\"@id\":\"http://e/s\",\"t\":{\"@id\":\"http://e/o\",\"q\":\"v\"}}", List.of("http://e/o", "v"));
+        objects.put("{\"@context\":{\"n\":\"@nest\",\"p\":\"http://e/p\"},\"@id\":\"http://e/s\",\"n\":{\"p\":\"v\"}}",
+                List.of("v"));
+        objects.put("{\"@context\":{\"t\":{\"@id\":\"http://e/t\",\"@container\":\"@index\",\"@index\":\"http://e/i\"}},"
+                + "\"@id\":\"http://e/s\",\"t\":{\"k\":{\"@id\":\"http://e/o\"}}}", List.of("http://e/o", "k"));
+        objects.forEach((line, expected) -> assertEquals(expected, nd(line + "\n").get(0).stream()
+                .map(st -> st.getObject().stringValue()).sorted().toList(), line));
+        // the same holds in a remote context
+        Map<String, String> scoped = Map.of("http://e/ctx",
+                "{\"@context\":{\"t\":{\"@id\":\"http://e/t\",\"@context\":{\"q\":\"http://e/q\"}}}}");
+        assertEquals(List.of(2), sizes(JsonLdMessageLog.parseNdjson(
+                "{\"@context\":\"http://e/ctx\"}\n{\"@id\":\"http://e/s\",\"t\":{\"q\":\"v\"}}\n", BASE, scoped)));
+    }
+
+    @Test
+    void whatRdf4jWouldDropIsRefused() {
         for (String line : List.of(
                 "{\"@id\":\"http://e/s\",\"http://e/p\":{\"@value\":\"v\",\"@language\":\"ar\",\"@direction\":\"rtl\"}}",
-                "{\"@context\":{\"@version\":1.1},\"@id\":\"http://e/s\",\"http://e/p\":\"v\"}",
-                "{\"@id\":\"http://e/s\",\"@included\":[{\"@id\":\"http://e/t\",\"http://e/p\":\"v\"}]}",
-                "{\"@context\":{\"t\":{\"@id\":\"http://e/t\",\"@context\":{\"q\":\"http://e/q\"}}},"
-                        + "\"@id\":\"http://e/s\",\"t\":{\"@id\":\"http://e/o\",\"q\":\"v\"}}")) {
+                "{\"@context\":{\"@direction\":\"rtl\"},\"@id\":\"http://e/s\",\"http://e/p\":\"v\"}",
+                "{\"@context\":{\"d\":\"@direction\"},\"@id\":\"http://e/s\",\"http://e/p\":{\"@value\":\"v\",\"d\":\"rtl\"}}",
+                "{\"@context\":{\"d\":{\"@id\":\"@direction\"}},\"@id\":\"http://e/s\",\"http://e/p\":{\"@value\":\"v\",\"d\":\"rtl\"}}")) {
             IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> nd(line + "\n"), line);
             assertTrue(e.getMessage().contains("#133"), e.getMessage());
         }
-        // the same checks apply to a remote context
-        Map<String, String> scoped = Map.of("http://e/ctx",
-                "{\"@context\":{\"t\":{\"@id\":\"http://e/t\",\"@context\":{\"q\":\"http://e/q\"}}}}");
-        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> JsonLdMessageLog.parseNdjson(
-                "{\"@context\":\"http://e/ctx\"}\n{\"@id\":\"http://e/s\",\"t\":{\"q\":\"v\"}}\n", BASE, scoped));
-        assertTrue(e.getMessage().contains("#133"), e.getMessage());
+        // as a value, "@direction" is only text
+        assertEquals(List.of(1), sizes(nd("{\"@id\":\"http://e/s\",\"http://e/p\":\"@direction\"}\n")));
+        Map<String, String> directed = Map.of("http://e/ctx", "{\"@context\":{\"@direction\":\"rtl\"}}");
+        assertThrows(IllegalArgumentException.class, () -> JsonLdMessageLog.parseNdjson(
+                "{\"@context\":\"http://e/ctx\"}\n{\"@id\":\"http://e/s\",\"http://e/p\":\"v\"}\n", BASE, directed));
+        // RDF4J's default drops this value with a log line
+        assertThrows(IllegalArgumentException.class, () -> nd(
+                "{\"@id\":\"http://e/s\",\"http://e/p\":{\"@value\":\"v\",\"@language\":\"not a tag\"}}\n"));
     }
 
     @Test
@@ -267,16 +288,10 @@ class JsonLdMessageLogTest {
     void numbersBeyondDoubleAreRefusedNotTurnedIntoStrings() {
         assertThrows(IllegalArgumentException.class, () -> nd("{\"@id\":\"http://e/s\",\"http://e/p\":1e400}\n"));
         assertThrows(IllegalArgumentException.class, () -> nd("{\"@id\":\"http://e/s\",\"http://e/p\":-1e400}\n"));
-        Statement st = nd("{\"@id\":\"http://e/s\",\"http://e/p\":1.5e2}\n").get(0).get(0);
+        String big = "1" + "0".repeat(400);
+        assertThrows(IllegalArgumentException.class, () -> nd("{\"@id\":\"http://e/s\",\"http://e/p\":" + big + "}\n"));
+        Statement st = nd("{\"@id\":\"http://e/s\",\"http://e/p\":1.5}\n").get(0).get(0);
         assertEquals(XSD.DOUBLE, ((org.eclipse.rdf4j.model.Literal) st.getObject()).getDatatype());
-    }
-
-    @Test
-    void aPropertyValuedIndexIsRefused() {
-        String line = "{\"@context\":{\"t\":{\"@id\":\"http://e/t\",\"@container\":\"@index\",\"@index\":\"http://e/i\"}},"
-                + "\"@id\":\"http://e/s\",\"t\":{\"k\":{\"@id\":\"http://e/o\"}}}\n";
-        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> nd(line));
-        assertTrue(e.getMessage().contains("#133"), e.getMessage());
     }
 
     @Test
@@ -296,9 +311,8 @@ class JsonLdMessageLogTest {
 
     @Test
     void numbersAreTypedAsDirectRdf4jTypesThem() throws Exception {
-        String big = "1" + "0".repeat(400);
         for (String n : List.of("1.0", "0.0", "-0.0", "2.0", "-3.0", "1e2", "1.5e2", "10.0", "9007199254740993.0",
-                "1.000000000000000000001", "123456789012345678901234567890", big)) {
+                "1.000000000000000000001", "1e20", "1e21", "123456789012345678901234567890")) {
             String line = "{\"@id\":\"http://e/s\",\"http://e/p\":" + n + "}";
             List<Statement> ours = nd(line + "\n").get(0);
             Model direct = Rio.parse(new StringReader(line), BASE, RDFFormat.JSONLD);
