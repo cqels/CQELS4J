@@ -204,7 +204,8 @@ document. The draft leaves some questions open; the choices made here are:
   typed `@id`:
   - a relative IRI that is not a valid reference (`s t`, `sensor[1]`, `1:x`), which would become the
     base IRI itself. An absolute one (`http://e/s t`) is an error of RDF4J's;
-  - a relative IRI under `"@base": null`, which JSON-LD 1.1 would drop;
+  - a relative subject, object, datatype or graph name under `"@base": null`. A relative `@type` or
+    property is dropped there, as JSON-LD 1.1 says;
   - `@direction` on a value, also when a context sets it (#133), and a malformed language tag;
   - a number beyond `xsd:double` (`1e400`);
   - in a `@json` literal, a number whose value would change: of 10²¹ or more, below 10⁻⁶, or with

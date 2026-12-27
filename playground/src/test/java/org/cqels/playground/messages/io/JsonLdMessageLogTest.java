@@ -152,6 +152,8 @@ class JsonLdMessageLogTest {
                 "{'@context':{'id':'@id'},'id':'s t','http://e/p':1}",
                 "{'@context':{'q':{'@id':'http://e/q','@type':'@id'}},'@id':'http://e/s','q':'s t'}",
                 "{'@context':{'m':{'@id':'http://e/m','@container':'@id'}},'@id':'http://e/s','m':{'s t':{'http://e/p':1}}}",
+                "{'@context':{'m':{'@id':'http://e/m','@container':'@id'}},'@id':'http://e/s',"
+                        + "'m':{'':{'http://e/q':{'@id':'s t'}},'#':{}}}",
                 "{'@context':{'@base':'http://o/b/'},'@id':'s t','http://e/p':1}",
                 "{'@context':{'@base':'sub/'},'@id':'','http://e/q':{'@id':'s t'}}")) {
             assertThrows(IllegalArgumentException.class, () -> nd(line.replace('\'', '"') + "\n"), line);

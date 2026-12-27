@@ -101,7 +101,7 @@ final class JsonLdExpansion {
             ObjectNode copy = JsonNodeFactory.instance.objectNode();
             for (Map.Entry<String, JsonNode> field : object.properties()) {
                 JsonNode value = field.getValue();
-                copy.set(field.getKey().isEmpty() ? "#" : field.getKey(), field.getKey().equals("@base") && value.isTextual()
+                copy.set(field.getKey().isEmpty() && !object.has("#") ? "#" : field.getKey(), field.getKey().equals("@base") && value.isTextual()
                         ? JsonNodeFactory.instance.textNode(value.textValue().replaceFirst("#.*", "") + MARKER)
                         : marked(value));
             }
