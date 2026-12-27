@@ -1151,11 +1151,22 @@ public final class SparqlProtocolServlet extends HttpServlet {
                     inserter.enforceContext(graph);
                 }
                 for (int i = 0; i < parts.size(); i++) {
-                    org.eclipse.rdf4j.rio.RDFParser parser = org.eclipse.rdf4j.rio.Rio.createParser(formats.get(i));
+                    RDFFormat format = formats.get(i);
+                    byte[] bytes = parts.get(i).bytes();
+                    if (format.equals(RDFFormat.JSONLD) || format.equals(RDFFormat.NDJSONLD)) {
+                        try {
+                            bytes = expandJsonLd(bytes, format.equals(RDFFormat.NDJSONLD),
+                                    fetched.uri().toString(), contexts);
+                        } catch (IOException e) {
+                            throw new java.io.UncheckedIOException(e);
+                        }
+                        format = RDFFormat.JSONLD;
+                    }
+                    org.eclipse.rdf4j.rio.RDFParser parser = org.eclipse.rdf4j.rio.Rio.createParser(format);
                     restrict(parser.getParserConfig(), contexts);
                     parser.setRDFHandler(inserter);
                     try {
-                        parser.parse(new java.io.ByteArrayInputStream(parts.get(i).bytes()), fetched.uri().toString());
+                        parser.parse(new java.io.ByteArrayInputStream(bytes), fetched.uri().toString());
                     } catch (IOException e) {
                         throw new java.io.UncheckedIOException(e);
                     }
@@ -1187,12 +1198,37 @@ public final class SparqlProtocolServlet extends HttpServlet {
     private static final String RDF_ACCEPT = String.join(", ", RDFFormat.getAcceptParams(
             org.eclipse.rdf4j.rio.RDFParserRegistry.getInstance().getKeys(), false, null));
 
+    private static final com.fasterxml.jackson.databind.json.JsonMapper JSON_LD =
+            com.fasterxml.jackson.databind.json.JsonMapper.builder()
+                    .enable(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+                    .enable(com.fasterxml.jackson.databind.DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
+                    .build();
+
+    /**
+     * A JSON-LD source in expanded form, after {@link JsonLdExpansion}'s checks. The lines of an
+     * NDJSON-LD source become one document: RDF4J's own parser shares blank nodes across them too.
+     */
+    private static byte[] expandJsonLd(byte[] bytes, boolean lines, String base, ContextLoader contexts)
+            throws IOException {
+        var all = JSON_LD.createArrayNode();
+        if (lines) {
+            for (String line : new String(bytes, StandardCharsets.UTF_8).split("\\R")) {
+                if (!line.isBlank()) {
+                    all.addAll(JsonLdExpansion.expand(JSON_LD.readTree(line), base, contexts, JSON_LD));
+                }
+            }
+        } else {
+            all = JsonLdExpansion.expand(JSON_LD.readTree(bytes), base, contexts, JSON_LD);
+        }
+        return JSON_LD.writeValueAsBytes(all);
+    }
+
     /**
      * What a LOAD's parser may reach beyond the bytes it was given — nothing but what
      * {@link #fetch} allows. Found in co-review of #123: a JSON-LD document's {@code @context}
      * URL is fetched by the JSON-LD processor's own loader, which (jsonld-java, RDF4J 4.3.8) read
-     * {@code file:///…} and waited past the deadline. RDF/XML and TriX get no doctype and no external entities, so an entity
-     * naming a local file cannot pull it in either.
+     * {@code file:///…} and waited past the deadline. RDF/XML and TriX get no
+     * doctype and no external entities, so an entity naming a local file cannot pull it in either.
      */
     private static void restrict(org.eclipse.rdf4j.rio.ParserConfig config, ContextLoader contexts) {
         config.set(org.eclipse.rdf4j.rio.jsonld.JSONLDSettings.DOCUMENT_LOADER, contexts);
@@ -1256,7 +1292,7 @@ public final class SparqlProtocolServlet extends HttpServlet {
                     }
                 }
                 var document = no.hasmac.jsonld.document.JsonDocument.of(new java.io.ByteArrayInputStream(decoded(fetched)));
-                document.setDocumentUrl(uri);
+                document.setDocumentUrl(fetched.uri());     // where a redirect or an alternate led
                 return document;
             } catch (java.util.concurrent.TimeoutException e) {
                 timedOut = true;

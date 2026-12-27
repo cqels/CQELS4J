@@ -34,7 +34,8 @@ does exactly two things — in an order that leaves no startup race:
 The per-launch temp store keeps demo semantics **ephemeral** (a fresh world each run — the
 directory is removed on shutdown, and two launches can never collide on a store lock). Set
 `CQELS_FLEET_STORE_DIR=/some/dir` to keep the store — facts and saved procedures then survive
-restarts (re-seeding an existing store is idempotent). The embedded server also supports a
+restarts (re-seeding an existing store is idempotent). Since `2.0.0-alpha.24` RDF4J 5.3.3 opens the
+store, an older one without conversion; back that up first. The embedded server also supports a
 durable operator-state backend via `CqelsMcpServerConfig.builder()` if you adapt the launcher
 (see [Extending it](#extending-it)).
 

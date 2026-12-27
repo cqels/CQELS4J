@@ -118,7 +118,7 @@ All settings are environment variables, named like the MCP server's `CQELS_MCP_H
 | `CQELS_SPARQL_MAX_SERVICE_REQUESTS` | `100` | The most `SERVICE` requests one query or update makes (RDF4J joins in batches of 15 rows); beyond it, `503`. |
 | `CQELS_SPARQL_MAX_SERVICE_BYTES` | `16777216` | The most one query or update reads from `SERVICE` answers in all, decoded, error answers included; beyond it, `502`, and no further request. Each answer is held whole while it is checked, so the heap it takes is a multiple of this (the bytes, a copy, and what parsing builds). |
 | `CQELS_SPARQL_METADATA_ENABLED` | `false` | Serve the engine's streams and status as the read-only graph `cqels://endpoint/metadata`; see *The metadata graph*. |
-| `CQELS_SPARQL_STORE_PATH` | unset | NativeStore directory for a graph that survives restarts; unset = memory store. |
+| `CQELS_SPARQL_STORE_PATH` | unset | NativeStore directory for a graph that survives restarts; unset = memory store. Since `2.0.0-alpha.24` RDF4J 5.3.3 opens it, an older one without conversion; back that up first. |
 | `CQELS_SPARQL_SEED_FLEET` | `false` | Seed the fleet world. |
 | `CQELS_SPARQL_MAX_THREADS` | `200` | Jetty request threads. Must cover the query slots, the connector's own threads and 4 spares, or start-up is refused: with fewer, requests would queue for a thread before reaching a slot, and neither the immediate `503` nor `/health` would hold. Ignored on virtual threads. |
 | `CQELS_SPARQL_VIRTUAL_THREADS` | `false` | Run requests on virtual threads (JDK 21+ runtime; ignored with a warning otherwise). |
@@ -496,7 +496,10 @@ anywhere; `http://*` is not a wildcard.
   `Content-Encoding` and unpacking a `.gz` file or `.zip` archive as RDF4J's loader did
   (`502` beyond). A JSON-LD `@context` the
   document names is fetched under the same rules and the same deadline (the loader of RDF4J 4.3.8's
-  JSON-LD processor read `file:` contexts), and RDF/XML and TriX are parsed with no
+  JSON-LD processor read `file:` contexts). A JSON-LD or NDJSON-LD source that RDF4J 5.3.3 would
+  store as different data without an error is a `502` too: a relative IRI that is not a valid
+  reference (`s t`, which would become the source's own URL), `@direction`, a malformed language
+  tag, and a number that would lose its value (`JsonLdExpansion`). RDF/XML and TriX are parsed with no
   doctype and no external entities (RDF4J's defaults let an entity read a local file). The cost: `LOAD` must be
   the only operation in its request (`400` otherwise). `SERVICE` gets the same deadline
   through a client installed on the engine repository's federated-service resolver

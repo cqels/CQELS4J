@@ -1931,6 +1931,58 @@ class SparqlProtocolServletTest {
     }
 
     /**
+     * What RDF4J 5.3.3 would store as different data fails the LOAD instead: see
+     * {@link JsonLdExpansion}. NDJSON-LD goes through the same checks.
+     */
+    @Test
+    void loadRefusesJsonLdThatWouldBeStoredAsDifferentData() throws Exception {
+        String json = "application/ld+json";
+        String lines = "application/x-ld+ndjson";
+        var docs = serve(java.util.Map.of(
+                "/collapse", respond(200, json, "[{\"@id\":\"sensor[1]\",\"urn:p\":1},{\"@id\":\"sensor[2]\",\"urn:p\":2}]", 0),
+                "/language", respond(200, json, "{\"@id\":\"urn:a\",\"urn:p\":[{\"@value\":\"w\",\"@language\":\"en_US\"},{\"@value\":\"k\"}]}", 0),
+                "/direction", respond(200, json, "{\"@id\":\"urn:a\",\"urn:p\":{\"@value\":\"w\",\"@direction\":\"rtl\"}}", 0),
+                "/collapse.nd", respond(200, lines, "{\"@id\":\"urn:a\",\"urn:p\":1}\n{\"@id\":\"s t\",\"urn:p\":1}\n", 0),
+                "/notjson", respond(200, json, "{\"@id\":", 0),
+                "/notriple", respond(200, json, "{\"@graph\":{\"@id\":\"urn:a\"}}", 0),
+                "/good", respond(200, json, "{\"@id\":\"urn:a\",\"urn:p\":{\"@value\":21.5,\"@type\":\"http://www.w3.org/2001/XMLSchema#decimal\"}}", 0),
+                "/good.nd", respond(200, lines, "{\"@id\":\"_:b\",\"urn:q\":1}\r\n\n{\"@id\":\"_:b\",\"urn:r\":2}", 0)));
+        try (Endpoint ep = Endpoint.start(federated().withUpdateEnabled(true), 0)) {
+            for (String path : List.of("/collapse", "/language", "/direction", "/collapse.nd", "/notjson")) {
+                String load = "<" + base(docs) + path + ">";
+                assertEquals(502, post(ep.url(), "application/sparql-update", "LOAD " + load, null).statusCode(), path);
+                assertEquals(204, post(ep.url(), "application/sparql-update", "LOAD SILENT " + load, null).statusCode(), path);
+                assertFalse(ask(ep.url(), "ASK { ?s <urn:p> ?o }"), path + " stored something");
+            }
+            for (String path : List.of("/notriple", "/good", "/good.nd")) {
+                var r = post(ep.url(), "application/sparql-update", "LOAD <" + base(docs) + path + ">", null);
+                assertEquals(204, r.statusCode(), path + ": " + r.body());
+            }
+            assertTrue(ask(ep.url(), "ASK { <urn:a> <urn:p> 21.5 . ?b <urn:q> 1 ; <urn:r> 2 }"));
+        } finally {
+            docs.stop(0);
+        }
+    }
+
+    /** A context's own relative context is resolved against where a redirect led (w3id, purl). */
+    @Test
+    void loadResolvesAContextAgainstItsRedirectTarget() throws Exception {
+        String json = "application/ld+json";
+        var docs = serve(java.util.Map.of(
+                "/ns/x", respond(302, json, "", 0, "Location", "/v1/ctx.jsonld"),
+                "/v1/ctx.jsonld", respond(200, json, "{\"@context\":\"base.jsonld\"}", 0),
+                "/v1/base.jsonld", respond(200, json, "{\"@context\":{\"p\":\"urn:p\"}}", 0),
+                "/doc", respond(200, json, "{\"@context\":\"/ns/x\",\"@id\":\"urn:a\",\"p\":\"v\"}", 0)));
+        try (Endpoint ep = Endpoint.start(federated().withUpdateEnabled(true), 0)) {
+            var r = post(ep.url(), "application/sparql-update", "LOAD <" + base(docs) + "/doc>", null);
+            assertEquals(204, r.statusCode(), r.body());
+            assertTrue(ask(ep.url(), "ASK { <urn:a> <urn:p> \"v\" }"));
+        } finally {
+            docs.stop(0);
+        }
+    }
+
+    /**
      * A chunked body whose framing never yields a byte — a chunk extension sent a character at a
      * time — kept the slot past the deadline, the traffic keeping the idle timeout away.
      */

@@ -190,18 +190,26 @@ document. The draft leaves some questions open; the choices made here are:
   processors, because RDF4J 4.3.8 was.
   - **Scoped contexts, `@json`, `@import` and `@propagate`** are read. A term works as a prefix only
     if 1.1 lets it: with `"ex": "http://example.org/ns"`, `ex:foo` stays `ex:foo`.
-  - **Refused:** `@direction`, also through a term defined for it (#133). A keyword-like value or key
-    such as `@foo` is an error of the processor's.
   - **Numbers.** A number with a whole value below 10²¹ becomes `xsd:integer`, however it is written
     (`1.0`, `1e2`), and any other an `xsd:double`. JSON-LD 1.1 works on doubles and 16 digits, so
     `0.30000000000000004` becomes `"3.0E-1"`, `123456789012345678901234567890` becomes
-    `"1.234567890123457E29"^^xsd:double`, and `1e-400` becomes `"0"^^xsd:integer`. A typed number is
-    respelled too: `{"@value": 1.0, "@type": "xsd:decimal"}` gives `"1"`. To keep a spelling, write
-    the value as a string. A number beyond `xsd:double` (`1e400`) is refused.
-- **Invalid IRIs** are refused: RDF4J 5.3.3 rejects an absolute one with a character IRIs do not allow
-  (`http://e/s t`). It resolves a relative one (`s t`) to the base IRI itself, without an error, so
-  the reader refuses such a value of `@id` and `@type`. It does not see one behind an alias of those
-  keywords or in a term typed `@id`.
+    `"1.234567890123457E29"^^xsd:double`, and `1e-400` becomes `"0"^^xsd:integer`.
+  - **Typed numbers** are respelled too: `{"@value": 1.0, "@type": "xsd:decimal"}` gives `"1"`. To
+    keep a spelling, write the value as a string. One deviation: JSON-LD 1.1 would write 21.5 typed
+    `xsd:decimal` as `"2.15E1"`, which that type does not allow, so the reader gives `"21.5"`. The
+    same holds for a whole number of 10²¹ or more typed `xsd:integer`.
+- **What RDF4J 5.3.3 would change without an error is refused**
+  ([`JsonLdExpansion`](playground/src/main/java/org/cqels/playground/messages/io/JsonLdExpansion.java)).
+  The check runs on the expanded document, so it also sees a keyword alias, a map key, and a term
+  typed `@id`:
+  - a relative IRI that is not a valid reference (`s t`, `sensor[1]`, `1:x`), which would become the
+    base IRI itself. An absolute one (`http://e/s t`) is an error of RDF4J's;
+  - `@direction` on a value, also when a context sets it (#133), and a malformed language tag;
+  - a number beyond `xsd:double` (`1e400`);
+  - in a `@json` literal, a number whose value would change: of 10²¹ or more, below 10⁻⁶, or with
+    more digits than a double holds.
+
+  A keyword-like value or key such as `@foo` is an error of the processor's.
 - **Line size.** Jackson's limits apply to a line: 20 million characters in a string, nesting depth
   1000, 1000 digits in a number.
 - **A question for the draft.** While a context C is set, a data line with its own `@graph`
@@ -290,7 +298,7 @@ Beside the suite, there are four more test classes:
 | Test class | Tests | What it covers |
 |---|---|---|
 | [`RdfMessageLogTest`](playground/src/test/java/org/cqels/playground/messages/io/RdfMessageLogTest.java) | 31 | Turtle/TriG token boundaries checked against RDF4J's own parse, prefix carry, version labels, the RDF 1.2 refusals, N-Quads triple terms, writer round trips |
-| [`JsonLdMessageLogTest`](playground/src/test/java/org/cqels/playground/messages/io/JsonLdMessageLogTest.java) | 20 | NDJSON line rules, context messages, offline contexts, JSON-LD 1.1 features, the `@direction` and unusable-IRI refusals, number typing and numbers beyond `xsd:double`, YAML 1.2 scalars, tags, merge keys, versions and document rules, writer round trips (number spellings, unwritable IRIs) |
+| [`JsonLdMessageLogTest`](playground/src/test/java/org/cqels/playground/messages/io/JsonLdMessageLogTest.java) | 24 | NDJSON line rules, context messages, offline contexts, JSON-LD 1.1 features, the refusals of `JsonLdExpansion`, number typing and numbers beyond `xsd:double`, YAML 1.2 scalars, tags, merge keys, versions and document rules, writer round trips (number spellings, unwritable IRIs) |
 | [`RdfXmlMessageLogTest`](playground/src/test/java/org/cqels/playground/messages/io/RdfXmlMessageLogTest.java) | 13 | inheritance and overrides, `xmlns=""`, character references, XML literals, content after the log, `rdf:version`, refusals, round trips, and the writer's read-back check (including its speed on 200 alike blank nodes and a ring of 200) |
 | [`SseMessageChannelTest`](playground/src/test/java/org/cqels/playground/messages/io/SseMessageChannelTest.java) | 4 | the event-stream rules, UTF-8 and CR line ends, case-insensitive media types, two clients in parallel, and a loopback run with both payload types |
 

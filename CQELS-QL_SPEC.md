@@ -434,9 +434,11 @@ NOT <eventVar>
   `[RANGE d]`, `SEQ(?a ; NOT ?b)` emits `[a]` once an event past `a` + *d* arrives
   with no `?b` before it (`advanceTo` alone did not emit it, measured on `2.0.0-alpha.24`); earlier alphas emitted it only if the stream ended first.
 - Since `2.0.0-alpha.24` a CEP query is refused at registration when its `WHERE` holds something the
-  CEP route does not evaluate: `OPTIONAL`, `UNION`, `FILTER NOT EXISTS`, a static pattern, a triple
-  pattern whose subject is no `SEQ` argument, or a `FILTER` that reads no `SEQ` argument's
-  variables. The same holds under directional windows. Before, each was ignored: the query
+  CEP route does not evaluate. That includes `OPTIONAL`, `UNION`, `FILTER NOT EXISTS`, a static
+  pattern, a triple pattern whose subject is no `SEQ` argument, a `STREAM t` block with no
+  `FROM STREAM t`, a `FILTER` that reads no `SEQ` argument's variables or reads a `BIND` variable, a
+  condition beside `SEQ` in the same `FILTER` (give it its own), a second `SEQ`, and `NOT` on the
+  first argument. The same holds under directional windows. Before, each was ignored: the query
   registered and matched as if it were not there. Remove the clause to keep those matches.
 - Each event variable may appear **once** in a `SEQ`; since `2.0.0-alpha.21` a repeated one is
   refused at registration.

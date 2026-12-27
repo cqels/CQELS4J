@@ -106,14 +106,12 @@ import org.snakeyaml.engine.v2.schema.CoreSchema;
  *       {@code contexts} map the caller passes (URL to JSON document), and any other URL is an
  *       error.</li>
  *   <li>The JSON-LD processor is the one {@code rdf4j-rio-jsonld} 5.3.3 uses (hasmac-json-ld
- *       0.10.2), and it implements JSON-LD 1.1. It drops a base direction, so {@code @direction}
- *       and a term defined for it are refused with an error naming
- *       <a href="https://github.com/cqels/CQELS4J/issues/133">#133</a>. A malformed language tag
- *       is an error too, where RDF4J's default drops the value.</li>
+ *       0.10.2), and it implements JSON-LD 1.1. What it would change without an error, such
+ *       as {@code @direction} or a relative IRI with a space, is refused: see
+ *       {@link JsonLdExpansion}.</li>
  *   <li>Numbers are typed as JSON-LD 1.1 types them: a whole value below 10^21 is an
- *       {@code xsd:integer}, also when written {@code 1.0} or {@code 1e2}, and any other number an
- *       {@code xsd:double}. A number beyond {@code xsd:double} is refused. See
- *       RDF_MESSAGES_MAPPING.md §4.3.</li>
+ *       {@code xsd:integer}, also when written {@code 1.0} or {@code 1e2}, and most others are an
+ *       {@code xsd:double}. RDF_MESSAGES_MAPPING.md §4.3 has the exceptions.</li>
  * </ul>
  *
  * <p>The writers emit each message as expanded JSON-LD wrapped in {@code {"@graph": [...]}} (an
@@ -146,8 +144,8 @@ public final class JsonLdMessageLog {
      * @param baseIri  base IRI for relative IRIs
      * @param contexts remote contexts by URL (may be empty); nothing is fetched over the network
      * @return one statement list per message, in order; an empty message is an empty list
-     * @throws IllegalArgumentException if the log is malformed, uses an unknown remote context or a
-     *                                  JSON-LD 1.1 feature (#133)
+     * @throws IllegalArgumentException if the log is malformed, uses an unknown remote context or
+     *                                  holds something RDF4J would change ({@link JsonLdExpansion})
      */
     public static List<List<Statement>> parseNdjson(String log, String baseIri, Map<String, String> contexts) {
         List<List<Statement>> messages = new ArrayList<>();
@@ -186,8 +184,7 @@ public final class JsonLdMessageLog {
                 if (contextSet) {
                     ObjectNode wrapped = JSON.createObjectNode();
                     wrapped.set("@context", context);
-                    // in an array: RDF4J 5.3.3 fails on an object that holds no triple here
-                    wrapped.set("@graph", JSON.createArrayNode().add(object));
+                    wrapped.set("@graph", object);
                     document = wrapped;
                 }
                 messages.add(toStatements(document, baseIri, contexts, where));
@@ -250,7 +247,7 @@ public final class JsonLdMessageLog {
      *
      * @param contexts remote contexts by URL (may be empty); nothing is fetched over the network
      * @throws IllegalArgumentException if the log is malformed, holds an empty document or a value
-     *                                  with no JSON form, or uses a JSON-LD 1.1 feature (#133)
+     *                                  with no JSON form, or holds something RDF4J would change
      */
     public static List<List<Statement>> parseYaml(String log, String baseIri, Map<String, String> contexts) {
         LoadSettings settings = LoadSettings.builder().setSchema(new CoreSchema())
@@ -421,68 +418,20 @@ public final class JsonLdMessageLog {
         if (!(document instanceof ObjectNode) && !(document instanceof ArrayNode)) {
             throw new IllegalArgumentException(where + " is not a JSON-LD document");
         }
-        refuseWhatWouldBeLost(document, where);
         RDFParser parser = Rio.createParser(RDFFormat.JSONLD);
-        parser.getParserConfig().set(JSONLDSettings.DOCUMENT_LOADER, new OfflineLoader(contexts));
-        // a value with a malformed language tag is otherwise dropped with a log line
         parser.getParserConfig().set(JSONLDSettings.EXCEPTION_ON_WARNING, true);
         StatementCollector collector = new StatementCollector(new LinkedHashModel());
         parser.setRDFHandler(collector);
         try {
-            parser.parse(new StringReader(JSON.writeValueAsString(document)), baseIri);
+            ArrayNode expanded = JsonLdExpansion.expand(document, baseIri, new OfflineLoader(contexts), JSON);
+            if (expanded.isEmpty()) {
+                return List.of();
+            }
+            parser.parse(new StringReader(JSON.writeValueAsString(expanded)), baseIri);
         } catch (IOException | RuntimeException e) {
             throw new IllegalArgumentException(where + " does not convert to RDF: " + rootMessage(e), e);
         }
         return new ArrayList<>((Model) collector.getStatements());
-    }
-
-    /**
-     * Refuse what RDF4J 5.3.3 would lose without an error: a base direction, under its keyword
-     * {@code @direction} or a term a context gives it, and a number beyond {@code xsd:double}.
-     */
-    static void refuseWhatWouldBeLost(JsonNode node, String where) {
-        refuseWhatWouldBeLost(node, where, false);
-    }
-
-    private static void refuseWhatWouldBeLost(JsonNode node, String where, boolean inContext) {
-        if (node.isNumber() && !Double.isFinite(node.doubleValue())) {
-            throw new IllegalArgumentException(where + " holds the number " + node.asText()
-                    + ", beyond the range of xsd:double");
-        }
-        if (inContext && node.isTextual() && node.textValue().equals("@direction")) {
-            throw new IllegalArgumentException(where + " defines a term for @direction, which RDF4J 5.3.3"
-                    + " would drop (#133)");
-        }
-        if (node instanceof ObjectNode object) {
-            for (Map.Entry<String, JsonNode> field : object.properties()) {
-                if (field.getKey().equals("@direction")) {
-                    throw new IllegalArgumentException(where + " uses @direction, which RDF4J 5.3.3"
-                            + " would drop (#133)");
-                }
-                if (field.getKey().equals("@id") || field.getKey().equals("@type")) {
-                    refuseUnusableIri(field.getValue(), where);
-                }
-                refuseWhatWouldBeLost(field.getValue(), where, inContext || field.getKey().equals("@context"));
-            }
-        } else if (node instanceof ArrayNode array) {
-            for (JsonNode item : array) {
-                refuseWhatWouldBeLost(item, where, inContext);
-            }
-        }
-    }
-
-    /**
-     * The processor resolves a relative reference that holds such a character ({@code s t}) to the
-     * base IRI itself, without an error.
-     */
-    private static void refuseUnusableIri(JsonNode node, String where) {
-        if (node.isTextual() && node.textValue().chars().anyMatch(c -> c <= ' ' || "<>\"{}|\\^`".indexOf(c) >= 0)) {
-            throw new IllegalArgumentException(where + " holds the IRI \"" + node.textValue()
-                    + "\", with a character no IRI may contain");
-        }
-        if (node.isArray()) {
-            node.forEach(item -> refuseUnusableIri(item, where));
-        }
     }
 
     private static String rootMessage(Throwable e) {
@@ -495,7 +444,7 @@ public final class JsonLdMessageLog {
         return message.toString();
     }
 
-    /** Serves remote contexts from a map, after the same checks; fetches nothing. */
+    /** Serves remote contexts from a map; fetches nothing. */
     private static final class OfflineLoader implements DocumentLoader {
         private final Map<String, String> contexts;
 
@@ -509,11 +458,6 @@ public final class JsonLdMessageLog {
             if (json == null) {
                 throw new JsonLdError(JsonLdErrorCode.LOADING_REMOTE_CONTEXT_FAILED,
                         url + " is not among the contexts provided; remote contexts are not fetched");
-            }
-            try {
-                refuseWhatWouldBeLost(JSON.readTree(json), "the context " + url);
-            } catch (IOException e) {
-                throw new JsonLdError(JsonLdErrorCode.LOADING_DOCUMENT_FAILED, url + ": " + e.getMessage());
             }
             JsonDocument document = JsonDocument.of(new StringReader(json));
             document.setDocumentUrl(url);

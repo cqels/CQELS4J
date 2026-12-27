@@ -138,12 +138,57 @@ class JsonLdMessageLogTest {
         Map<String, String> directed = Map.of("http://e/ctx", "{\"@context\":{\"@direction\":\"rtl\"}}");
         assertThrows(IllegalArgumentException.class, () -> JsonLdMessageLog.parseNdjson(
                 "{\"@context\":\"http://e/ctx\"}\n{\"@id\":\"http://e/s\",\"http://e/p\":\"v\"}\n", BASE, directed));
-        // the processor would resolve this one to the base IRI itself
-        assertThrows(IllegalArgumentException.class, () -> nd("{\"@id\":\"s t\",\"http://e/p\":1}\n"));
-        assertThrows(IllegalArgumentException.class, () -> nd("{\"@id\":\"http://e/s\",\"@type\":[\"a b\"]}\n"));
         // RDF4J's default drops this value with a log line
         assertThrows(IllegalArgumentException.class, () -> nd(
                 "{\"@id\":\"http://e/s\",\"http://e/p\":{\"@value\":\"v\",\"@language\":\"not a tag\"}}\n"));
+    }
+
+    /** The processor resolves such a reference to the base IRI itself, wherever it stands. */
+    @Test
+    void aReferenceThatWouldCollapseToTheBaseIsRefused() {
+        for (String line : List.of(
+                "{'@id':'s t','http://e/p':1}", "{'@id':'sensor[1]','http://e/p':1}", "{'@id':'a%zz','http://e/p':1}",
+                "{'@id':'1:x','http://e/p':1}", "{'@id':'http://e/s','@type':['a b']}",
+                "{'@context':{'id':'@id'},'id':'s t','http://e/p':1}",
+                "{'@context':{'q':{'@id':'http://e/q','@type':'@id'}},'@id':'http://e/s','q':'s t'}",
+                "{'@context':{'m':{'@id':'http://e/m','@container':'@id'}},'@id':'http://e/s','m':{'s t':{'http://e/p':1}}}",
+                "{'@context':{'@base':'http://o/b/'},'@id':'s t','http://e/p':1}",
+                "{'@context':{'@base':'sub/'},'@id':'','http://e/q':{'@id':'s t'}}")) {
+            assertThrows(IllegalArgumentException.class, () -> nd(line.replace('\'', '"') + "\n"), line);
+        }
+        // these name the base, or a document beside it, on purpose
+        Map<String, String> subjects = new java.util.LinkedHashMap<>();
+        subjects.put("{'@id':'','http://e/p':'a text'}", BASE);
+        subjects.put("{'@id':'" + BASE + "','http://e/p':'a text'}", BASE);
+        subjects.put("{'@context':{'@base':'http://o/b/'},'@id':'','http://e/p':'s t'}", "http://o/b/");
+        subjects.put("{'@context':{'@base':'http://o/b/','@vocab':''},'@id':'x','p':1}", "http://o/b/x");
+        subjects.forEach((line, subject) -> assertEquals(subject,
+                nd(line.replace('\'', '"') + "\n").get(0).get(0).getSubject().stringValue(), line));
+    }
+
+    @Test
+    void jsonLiteralsKeepTheirContentOrAreRefused() {
+        String json = "{'@context':{'j':{'@id':'http://e/j','@type':'@json'}},'@id':'http://e/s','j':%s}\n".replace('\'', '"');
+        String opaque = "{\"@direction\":\"ltr\",\"@id\":\"s t\",\"x\":1.5}";
+        assertEquals(opaque, nd(json.formatted(opaque)).get(0).get(0).getObject().stringValue());
+        for (String number : List.of("1.5e21", "1.5e-7", "123456789012345678901234567890", "1e400")) {
+            assertThrows(IllegalArgumentException.class, () -> nd(json.formatted("[" + number + "]")), number);
+        }
+    }
+
+    @Test
+    void aNumberTypedDecimalOrIntegerKeepsAValidForm() {
+        Map<String, String> forms = Map.of("21.5,decimal", "21.5", "1.0,decimal", "1", "-0.00025,decimal", "-0.00025",
+                "123456789012345678901234567890,integer", "123456789012345678901234567890", "21.5,double", "2.15E1");
+        forms.forEach((in, form) -> assertEquals(form, nd("{\"@id\":\"http://e/s\",\"http://e/p\":{\"@value\":"
+                + in.split(",")[0] + ",\"@type\":\"http://www.w3.org/2001/XMLSchema#" + in.split(",")[1] + "\"}}\n")
+                .get(0).get(0).getObject().stringValue(), in));
+    }
+
+    @Test
+    void aGraphWithNoTripleIsAnEmptyMessage() {
+        assertEquals(List.of(0, 0, 0), sizes(nd("{\"@graph\":{\"@id\":\"http://e/a\"}}\n{\"@graph\":{}}\n"
+                + "{\"@context\":{\"p\":\"http://e/p\"}}\n{\"@graph\":{\"@id\":\"http://e/a\"}}\n")));
     }
 
     @Test
