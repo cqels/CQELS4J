@@ -1153,20 +1153,22 @@ public final class SparqlProtocolServlet extends HttpServlet {
                 for (int i = 0; i < parts.size(); i++) {
                     RDFFormat format = formats.get(i);
                     byte[] bytes = parts.get(i).bytes();
+                    String base = fetched.uri().toString();
                     if (format.equals(RDFFormat.JSONLD) || format.equals(RDFFormat.NDJSONLD)) {
                         try {
                             bytes = expandJsonLd(bytes, format.equals(RDFFormat.NDJSONLD),
-                                    fetched.uri().toString(), contexts);
+                                    base, contexts);
                         } catch (IOException e) {
                             throw new java.io.UncheckedIOException(e);
                         }
                         format = RDFFormat.JSONLD;
+                        base = "";                                  // resolved already
                     }
                     org.eclipse.rdf4j.rio.RDFParser parser = org.eclipse.rdf4j.rio.Rio.createParser(format);
                     restrict(parser.getParserConfig(), contexts);
                     parser.setRDFHandler(inserter);
                     try {
-                        parser.parse(new java.io.ByteArrayInputStream(bytes), fetched.uri().toString());
+                        parser.parse(new java.io.ByteArrayInputStream(bytes), base);
                     } catch (IOException e) {
                         throw new java.io.UncheckedIOException(e);
                     }
@@ -1199,7 +1201,10 @@ public final class SparqlProtocolServlet extends HttpServlet {
             org.eclipse.rdf4j.rio.RDFParserRegistry.getInstance().getKeys(), false, null));
 
     private static final com.fasterxml.jackson.databind.json.JsonMapper JSON_LD =
-            com.fasterxml.jackson.databind.json.JsonMapper.builder()
+            com.fasterxml.jackson.databind.json.JsonMapper.builder(com.fasterxml.jackson.core.JsonFactory.builder()
+                            // maxBufferedBytes bounds the source already
+                            .streamReadConstraints(com.fasterxml.jackson.core.StreamReadConstraints.builder()
+                                    .maxStringLength(Integer.MAX_VALUE).build()).build())
                     .enable(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
                     .enable(com.fasterxml.jackson.databind.DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
                     .build();
@@ -1212,7 +1217,8 @@ public final class SparqlProtocolServlet extends HttpServlet {
             throws IOException {
         var all = JSON_LD.createArrayNode();
         if (lines) {
-            for (String line : new String(bytes, StandardCharsets.UTF_8).split("\\R")) {
+            String text = new String(bytes, StandardCharsets.UTF_8);
+            for (String line : (text.startsWith("\uFEFF") ? text.substring(1) : text).split("\r\n|\n|\r")) {
                 if (!line.isBlank()) {
                     all.addAll(JsonLdExpansion.expand(JSON_LD.readTree(line), base, contexts, JSON_LD));
                 }

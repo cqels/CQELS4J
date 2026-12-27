@@ -328,7 +328,8 @@ cqels = Client(StdioTransport(
 ```
 
 Stored facts with their metadata, access labels and policies, saved procedures, recorded events and
-decision traces then survive a restart. Watches and `register_reasoning` do not; register them again
+decision traces then survive a restart. Back up a store from an earlier version before
+`2.0.0-alpha.24` opens it. Watches and `register_reasoning` do not; register them again
 on startup. A stored access policy survives too, and it denies `register_reasoning` (section 9), so a
 governed store has no `entail` recall after a restart. Since `2.0.0-alpha.23` the text-search index
 is rebuilt at start from the long-term and `cqels://memory/user/…` graphs

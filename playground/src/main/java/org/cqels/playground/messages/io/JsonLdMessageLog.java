@@ -427,7 +427,7 @@ public final class JsonLdMessageLog {
             if (expanded.isEmpty()) {
                 return List.of();
             }
-            parser.parse(new StringReader(JSON.writeValueAsString(expanded)), baseIri);
+            parser.parse(new StringReader(JSON.writeValueAsString(expanded)), "");
         } catch (IOException | RuntimeException e) {
             throw new IllegalArgumentException(where + " does not convert to RDF: " + rootMessage(e), e);
         }

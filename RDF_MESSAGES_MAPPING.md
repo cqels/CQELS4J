@@ -204,14 +204,16 @@ document. The draft leaves some questions open; the choices made here are:
   typed `@id`:
   - a relative IRI that is not a valid reference (`s t`, `sensor[1]`, `1:x`), which would become the
     base IRI itself. An absolute one (`http://e/s t`) is an error of RDF4J's;
+  - a relative IRI under `"@base": null`, which JSON-LD 1.1 would drop;
   - `@direction` on a value, also when a context sets it (#133), and a malformed language tag;
   - a number beyond `xsd:double` (`1e400`);
   - in a `@json` literal, a number whose value would change: of 10²¹ or more, below 10⁻⁶, or with
     more digits than a double holds.
 
   A keyword-like value or key such as `@foo` is an error of the processor's.
-- **Line size.** Jackson's limits apply to a line: 20 million characters in a string, nesting depth
-  1000, 1000 digits in a number.
+- **Line size.** Jackson's limits apply to a line: 20 million characters in a string, 1000
+  digits in a number, and nesting depth 1000. The depth counts in the expanded document too, which
+  nests about twice as deep, so about 500 objects within one another is the limit.
 - **A question for the draft.** While a context C is set, a data line with its own `@graph`
   becomes a named graph with a blank-node name, because §2.2 wraps it in another `@graph`.
   JSON-LD 1.1 reads the wrapped document the same way. The code follows the draft as written.
@@ -298,7 +300,7 @@ Beside the suite, there are four more test classes:
 | Test class | Tests | What it covers |
 |---|---|---|
 | [`RdfMessageLogTest`](playground/src/test/java/org/cqels/playground/messages/io/RdfMessageLogTest.java) | 31 | Turtle/TriG token boundaries checked against RDF4J's own parse, prefix carry, version labels, the RDF 1.2 refusals, N-Quads triple terms, writer round trips |
-| [`JsonLdMessageLogTest`](playground/src/test/java/org/cqels/playground/messages/io/JsonLdMessageLogTest.java) | 24 | NDJSON line rules, context messages, offline contexts, JSON-LD 1.1 features, the refusals of `JsonLdExpansion`, number typing and numbers beyond `xsd:double`, YAML 1.2 scalars, tags, merge keys, versions and document rules, writer round trips (number spellings, unwritable IRIs) |
+| [`JsonLdMessageLogTest`](playground/src/test/java/org/cqels/playground/messages/io/JsonLdMessageLogTest.java) | 25 | NDJSON line rules, context messages, offline contexts, JSON-LD 1.1 features, the refusals of `JsonLdExpansion`, number typing and numbers beyond `xsd:double`, YAML 1.2 scalars, tags, merge keys, versions and document rules, writer round trips (number spellings, unwritable IRIs) |
 | [`RdfXmlMessageLogTest`](playground/src/test/java/org/cqels/playground/messages/io/RdfXmlMessageLogTest.java) | 13 | inheritance and overrides, `xmlns=""`, character references, XML literals, content after the log, `rdf:version`, refusals, round trips, and the writer's read-back check (including its speed on 200 alike blank nodes and a ring of 200) |
 | [`SseMessageChannelTest`](playground/src/test/java/org/cqels/playground/messages/io/SseMessageChannelTest.java) | 4 | the event-stream rules, UTF-8 and CR line ends, case-insensitive media types, two clients in parallel, and a loopback run with both payload types |
 

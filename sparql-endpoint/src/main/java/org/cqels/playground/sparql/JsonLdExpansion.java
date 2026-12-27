@@ -48,7 +48,10 @@ final class JsonLdExpansion {
     private JsonLdExpansion() {
     }
 
-    /** The document's expanded form, ready for RDF4J's JSON-LD parser; empty if it holds no triple. */
+    /**
+     * The document's expanded form; empty if it holds no triple. Parse it with no base IRI: what is
+     * still relative in it is so because the document says {@code "@base": null}, and no RDF comes of it.
+     */
     static ArrayNode expand(JsonNode document, String baseIri, DocumentLoader loader, JsonMapper json) {
         ArrayNode expanded = run(document, baseIri, loader, json);
         if (!baseIri.isEmpty() && (document.findValue("@base") != null || hasIri(expanded, baseIri, false))) {
@@ -98,7 +101,7 @@ final class JsonLdExpansion {
             ObjectNode copy = JsonNodeFactory.instance.objectNode();
             for (Map.Entry<String, JsonNode> field : object.properties()) {
                 JsonNode value = field.getValue();
-                copy.set(field.getKey(), field.getKey().equals("@base") && value.isTextual()
+                copy.set(field.getKey().isEmpty() ? "#" : field.getKey(), field.getKey().equals("@base") && value.isTextual()
                         ? JsonNodeFactory.instance.textNode(value.textValue().replaceFirst("#.*", "") + MARKER)
                         : marked(value));
             }

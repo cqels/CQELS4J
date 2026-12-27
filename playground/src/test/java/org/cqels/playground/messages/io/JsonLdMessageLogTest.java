@@ -161,9 +161,19 @@ class JsonLdMessageLogTest {
         subjects.put("{'@id':'','http://e/p':'a text'}", BASE);
         subjects.put("{'@id':'" + BASE + "','http://e/p':'a text'}", BASE);
         subjects.put("{'@context':{'@base':'http://o/b/'},'@id':'','http://e/p':'s t'}", "http://o/b/");
+        subjects.put("{'@context':{'m':{'@reverse':'http://e/m','@container':'@index'},'g':{'@id':'http://e/g',"
+                + "'@container':'@id'}},'g':{'':{'http://e/p':1}},'@id':'" + BASE + "'}", BASE);
         subjects.put("{'@context':{'@base':'http://o/b/','@vocab':''},'@id':'x','p':1}", "http://o/b/x");
         subjects.forEach((line, subject) -> assertEquals(subject,
                 nd(line.replace('\'', '"') + "\n").get(0).get(0).getSubject().stringValue(), line));
+    }
+
+    /** {@code "@base": null} says to resolve nothing, so the log's base must not be used. */
+    @Test
+    void aNullBaseIsNotReplacedByTheLogsBase() {
+        String line = "{'@context':{'@base':null},'@id':'%s','http://e/p':'v'}\n".replace('\'', '"');
+        assertThrows(IllegalArgumentException.class, () -> nd(line.formatted("s")));
+        assertEquals(List.of(1), sizes(nd(line.formatted("http://e/s"))));
     }
 
     @Test

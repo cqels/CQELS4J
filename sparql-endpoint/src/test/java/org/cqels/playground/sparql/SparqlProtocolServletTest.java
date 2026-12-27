@@ -1946,7 +1946,8 @@ class SparqlProtocolServletTest {
                 "/notjson", respond(200, json, "{\"@id\":", 0),
                 "/notriple", respond(200, json, "{\"@graph\":{\"@id\":\"urn:a\"}}", 0),
                 "/good", respond(200, json, "{\"@id\":\"urn:a\",\"urn:p\":{\"@value\":21.5,\"@type\":\"http://www.w3.org/2001/XMLSchema#decimal\"}}", 0),
-                "/good.nd", respond(200, lines, "{\"@id\":\"_:b\",\"urn:q\":1}\r\n\n{\"@id\":\"_:b\",\"urn:r\":2}", 0)));
+                "/good.nd", respond(200, lines, "\uFEFF{\"@id\":\"_:b\",\"urn:q\":1}\r\n\n{\"@id\":\"_:b\",\"urn:r\":\"x\u2028y\"}", 0),
+                "/nullbase", respond(200, json, "{\"@context\":{\"@base\":null},\"@id\":\"s\",\"urn:nullbase\":1}", 0)));
         try (Endpoint ep = Endpoint.start(federated().withUpdateEnabled(true), 0)) {
             for (String path : List.of("/collapse", "/language", "/direction", "/collapse.nd", "/notjson")) {
                 String load = "<" + base(docs) + path + ">";
@@ -1954,11 +1955,12 @@ class SparqlProtocolServletTest {
                 assertEquals(204, post(ep.url(), "application/sparql-update", "LOAD SILENT " + load, null).statusCode(), path);
                 assertFalse(ask(ep.url(), "ASK { ?s <urn:p> ?o }"), path + " stored something");
             }
-            for (String path : List.of("/notriple", "/good", "/good.nd")) {
+            for (String path : List.of("/notriple", "/good", "/good.nd", "/nullbase")) {
                 var r = post(ep.url(), "application/sparql-update", "LOAD <" + base(docs) + path + ">", null);
                 assertEquals(204, r.statusCode(), path + ": " + r.body());
             }
-            assertTrue(ask(ep.url(), "ASK { <urn:a> <urn:p> 21.5 . ?b <urn:q> 1 ; <urn:r> 2 }"));
+            assertTrue(ask(ep.url(), "ASK { <urn:a> <urn:p> 21.5 . ?b <urn:q> 1 ; <urn:r> ?r }"));
+            assertFalse(ask(ep.url(), "ASK { ?s <urn:nullbase> ?o }"), "\"@base\": null was replaced by the source's URL");
         } finally {
             docs.stop(0);
         }

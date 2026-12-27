@@ -499,7 +499,9 @@ anywhere; `http://*` is not a wildcard.
   JSON-LD processor read `file:` contexts). A JSON-LD or NDJSON-LD source that RDF4J 5.3.3 would
   store as different data without an error is a `502` too: a relative IRI that is not a valid
   reference (`s t`, which would become the source's own URL), `@direction`, a malformed language
-  tag, and a number that would lose its value (`JsonLdExpansion`). RDF/XML and TriX are parsed with no
+  tag, and a number that would lose its value (`JsonLdExpansion`). So is a key or IRI that looks like
+  a keyword and is none (`@foo`), which JSON-LD 1.1 lets a processor ignore. A relative
+  IRI under `"@base": null` is dropped, as JSON-LD 1.1 says. RDF/XML and TriX are parsed with no
   doctype and no external entities (RDF4J's defaults let an entity read a local file). The cost: `LOAD` must be
   the only operation in its request (`400` otherwise). `SERVICE` gets the same deadline
   through a client installed on the engine repository's federated-service resolver
