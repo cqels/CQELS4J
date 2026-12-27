@@ -18,7 +18,7 @@ cases. Each one gives:
 - the result.
 
 Every result below was measured against `cqels-mcp-server.jar` built from this repository at
-`2.0.0-alpha.23`. Claude may name things differently from the calls shown here; the shape of the
+`2.0.0-alpha.24`. Claude may name things differently from the calls shown here; the shape of the
 calls and the results are what matter.
 
 ## 1. Set up
@@ -498,7 +498,8 @@ new, empty directory, or delete the directory's contents while the server is sto
 **Keep what you stored.** Set `CQELS_FLEET_STORE_DIR` and facts and saved procedures survive
 restarts. Set it **before** you start storing. The temporary store is deleted when the server
 stops, so switching a session over to `CQELS_FLEET_STORE_DIR` later starts from the seed again,
-without what you stored or saved before.
+without what you stored or saved before. Back up a store from an earlier version before
+`2.0.0-alpha.24` opens it.
 
 In Claude Code, replace the registration from §1. `claude mcp add` refuses a name that already
 exists, so remove it first. From `mcp-server/`:

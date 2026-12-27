@@ -1,6 +1,6 @@
 # CQELS-QL Language Specification
 
-**Applies to:** CQELS `2.0.0-alpha.23` · **Based on:** SPARQL 1.1, extended with RSP-QL / C-SPARQL / LARS streaming constructs.
+**Applies to:** CQELS `2.0.0-alpha.24` · **Based on:** SPARQL 1.1, extended with RSP-QL / C-SPARQL / LARS streaming constructs.
 
 CQELS-QL (*Continuous Query Evaluation over Linked Streams — Query Language*) is **SPARQL 1.1 plus
 streaming**. If you know SPARQL, you already know most of it: `SELECT`, `FILTER`, `BIND`, `OPTIONAL`,
@@ -63,7 +63,7 @@ queries deliver each solution as a row of variable bindings (variable → value)
 `2.0.0-alpha.23` a CQELS-QL `CONSTRUCT`, registered with `registerConstructQuery`, delivers each
 solution's filled template as one `GraphStreamElement` (an RDF Message) carrying the arrival's event
 time. As in SPARQL, a template triple with an unbound variable is left out, and a solution whose
-template comes out empty emits no message: measured on `2.0.0-alpha.23`, a template over a variable
+template comes out empty emits no message: measured on `2.0.0-alpha.24`, a template over a variable
 the `WHERE` never binds emitted nothing while the same query as `SELECT` returned its two rows; CEP queries deliver a matched event sequence. Results are delivered to a listener as the engine evaluates the stream (see
 [`GETTING_STARTED.md`](GETTING_STARTED.md)).
 
@@ -114,7 +114,7 @@ A window appears in square brackets after a stream name. **Time units:** `ms` (m
 |--------|--------|---------|
 | Instantaneous | `[NOW]` | Only the current element; no buffering. Evaluated once per arriving element (one `push`, which may carry several statements). Since `2.0.0-alpha.21` it emits every solution the element yields; earlier alphas emitted only the first. |
 | Time window | `[RANGE 10s]` | The last N seconds of elements, by event time. An aggregate over it reports either epoch-aligned **tumbling** buckets or a **rolling** window on every arrival, depending on the query's shape — see the measured cases under §9 *Aggregates*. |
-| Sliding time | `[RANGE 10s STEP 5s]` | N-second window advancing every M seconds (overlapping). Since `2.0.0-alpha.23` an aggregate over it reports one row per `STEP`-aligned window when that window closes, as `EMIT ON_CLOSE` does; `EMIT ON_UPDATE` keeps the per-arrival report of earlier alphas. A query without an aggregate is evaluated on each arrival whatever the `STEP`. Measured on `2.0.0-alpha.23` with `COUNT(*)` over elements at 100, 1500, 3500 and 9000 ms under `[SLIDE 3s STEP 1s]`: 1 when 1500 arrives, 2 and 2 when 3500 arrives, and 2, 1, 1 when 9000 arrives; with `EMIT ON_UPDATE`, 1, 2, 2, 1. |
+| Sliding time | `[RANGE 10s STEP 5s]` | N-second window advancing every M seconds (overlapping). Since `2.0.0-alpha.23` an aggregate over it reports one row per `STEP`-aligned window when that window closes, as `EMIT ON_CLOSE` does; `EMIT ON_UPDATE` keeps the per-arrival report of earlier alphas. A query without an aggregate is evaluated on each arrival whatever the `STEP`. Measured on `2.0.0-alpha.24` with `COUNT(*)` over elements at 100, 1500, 3500 and 9000 ms under `[SLIDE 3s STEP 1s]`: 1 when 1500 arrives, 2 and 2 when 3500 arrives, and 2, 1, 1 when 9000 arrives; with `EMIT ON_UPDATE`, 1, 2, 2, 1. |
 | Sliding time (alt) | `[SLIDE 30s STEP 10s]` | Equivalent sliding-window spelling. |
 | Count-based | `[TRIPLES 100]` | The most recent N elements (pushes), regardless of time — despite the name, an element of several statements counts once. |
 
@@ -170,8 +170,8 @@ window, so one anchor can give several matches (see [§7](#7-complex-event-proce
 > below `m − d − 1` is dropped and counted by `lateDropCount`. The reorder stage passes the others to
 > the query in event-time order, once event time has moved `d + 1` ms past them (a later element or
 > `advanceTo`), so their rows arrive that much later. `LATENESS 0s` holds nothing back: measured on
-> `2.0.0-alpha.23`, `[RANGE 2s LATENESS 0s]` emitted an element's row as soon as it was pushed,
-> where `LATENESS 1ms` waited for `advanceTo(2)`. Measured on `2.0.0-alpha.23` under
+> `2.0.0-alpha.24`, `[RANGE 2s LATENESS 0s]` emitted an element's row as soon as it was pushed,
+> where `LATENESS 1ms` waited for `advanceTo(2)`. Measured on `2.0.0-alpha.24` under
 > `[RANGE 2s LATENESS 1s]`: a plain `SELECT` emitted the row of an element at 0 only at
 > `advanceTo(1001)`; elements pushed at 1500 and then 1200 were emitted as 1200, 1500 when an element
 > at 3000 arrived; an element at 1000 pushed after that was dropped. Since `2.0.0-alpha.23` the
@@ -180,12 +180,12 @@ window, so one anchor can give several matches (see [§7](#7-complex-event-proce
 > dropping 5 @100; before `2.0.0-alpha.23` it reported 45 and 40.
 >
 > `LATENESS` still **fails loud** at registration on a query that uses `FILTER(SEQ(...))` over a
-> non-directional window, measured on `2.0.0-alpha.23` through both `registerCqelsQuery` and
+> non-directional window, measured on `2.0.0-alpha.24` through both `registerCqelsQuery` and
 > `registerCepQuery`.
 >
 > **`EMIT` on backward windows.** Since `2.0.0-alpha.22`, `EMIT ON_CLOSE` or `EMIT ON_UPDATE` on a
 > `[RANGE]`, `[SLIDE]` or `[TRIPLES]` window can state the emission model of an aggregate over one
-> stream. Measured on `2.0.0-alpha.23` with one `COUNT` over one stream pattern:
+> stream. Measured on `2.0.0-alpha.24` with one `COUNT` over one stream pattern:
 > `[RANGE 3s EMIT ON_UPDATE]` reports on every arrival, and `[RANGE 3s EMIT ON_CLOSE]` once per
 > closed bucket (see §9 *Aggregates*). `EMIT ON_CLOSE` also reports once per closed window on a
 > two-pattern `STREAM` block and beside a static graph pattern, measured under `[RANGE 3s]`,
@@ -193,7 +193,7 @@ window, so one anchor can give several matches (see [§7](#7-complex-event-proce
 > **one** stream triple pattern, one `COUNT` / `SUM` / `AVG` / `MIN` / `MAX` with optional
 > `GROUP BY`, `FILTER` and `BIND` runs on the incremental aggregate route. Since `2.0.0-alpha.23`
 > `HAVING` filters each closed window's groups there, and a second aggregate is evaluated once per
-> closed window on the windowed join; before, both were refused. Measured on `2.0.0-alpha.23` over
+> closed window on the windowed join; before, both were refused. Measured on `2.0.0-alpha.24` over
 > 1 @100, 2 @1500, 3 @3500 and 4 @7000: `SUM(?v)` with `HAVING (SUM(?v) > 2)` reports 3 and 3 under
 > `[RANGE 3s EMIT ON_CLOSE]` and 6 under `[TRIPLES 3 EMIT ON_CLOSE]`; `COUNT(*)` with `SUM(?v)`
 > reports 2/3 and 1/3, and 3/6. An aggregate on a backward window that states no `EMIT` logs one
@@ -202,7 +202,7 @@ window, so one anchor can give several matches (see [§7](#7-complex-event-proce
 > under `[NOW]`.
 >
 > **Default.** Without `LATENESS`, allowed lateness is 0, and what happens to an element older than
-> one already seen depends on the route. Measured on `2.0.0-alpha.23` with `COUNT(*)` over
+> one already seen depends on the route. Measured on `2.0.0-alpha.24` with `COUNT(*)` over
 > elements at 2800, 2900 and then 2850 ms: the on-close aggregates — `[RANGE 3s]`,
 > `[RANGE 3s EMIT ON_CLOSE]` and, since `2.0.0-alpha.23`, `[SLIDE 3s STEP 1s]` — drop the late
 > element **silently** and report 2 (the `SLIDE` form once for each of the three windows that hold
@@ -218,14 +218,14 @@ window, so one anchor can give several matches (see [§7](#7-complex-event-proce
 >
 > **Counting dropped elements.** Since `2.0.0-alpha.22`, `CQELSEngine.lateDropCount(queryId)`
 > returns an `OptionalLong` with the number of elements the query dropped as late. Measured on
-> `2.0.0-alpha.23`, it reports 1 for the on-close aggregates above (`[RANGE 3s]` and
+> `2.0.0-alpha.24`, it reports 1 for the on-close aggregates above (`[RANGE 3s]` and
 > `[SLIDE 3s STEP 1s]`) and the two-stream join, 1 for the reorder stage's drop in the `LATENESS`
 > example, and 0 for the routes that keep the element.
 >
 > **Closing a window when the stream goes quiet.** An event-time window closes when the stream's
 > event time passes its end, which normally happens only when a newer element arrives.
 > Since `2.0.0-alpha.22`, `DataStream.advanceTo(long eventTime)` moves the stream's event time forward
-> without pushing an element. Measured on `2.0.0-alpha.23` with `SUM` under `[RANGE 2s]` over elements at T0, T0+1000
+> without pushing an element. Measured on `2.0.0-alpha.24` with `SUM` under `[RANGE 2s]` over elements at T0, T0+1000
 > and T0+2000, then nothing: only the first window's `sum=11` is reported. `advanceTo(T0 + 4000)`
 > then reports the second window's `sum=100`. An element pushed afterwards with an older event
 > time counts as late: one pushed at T0+3000 was dropped, and `lateDropCount` rose to 1. Pushing
@@ -268,7 +268,7 @@ queries.
 or `GRAPH ex:g { … }` inside a `STREAM` block matches the statements a stream element carries in that
 named graph ([#125](https://github.com/cqels/CQELS4J/issues/125)). A graph variable ranges over the
 named graphs only, never the default graph, and joins like any other variable; a pattern outside
-`GRAPH` still matches a statement in any graph. Measured on `2.0.0-alpha.23` with one element holding
+`GRAPH` still matches a statement in any graph. Measured on `2.0.0-alpha.24` with one element holding
 `s1 ex:p 1` in graph `ex:g1`, `s2 ex:p 2` in `ex:g2` and `s3 ex:p 3` in the default graph:
 `STREAM S { GRAPH ?g { ?s ex:p ?o } }` returns the `ex:g1` and `ex:g2` rows under `[NOW]`,
 `[RANGE 5s]`, `[TRIPLES 5]` and `[SLIDE 5s STEP 1s]`; `GRAPH <http://example.org/g1>` returns only
@@ -320,7 +320,7 @@ WHERE {
 | Clause | Meaning |
 |--------|---------|
 | `FROM [STATIC] <iri>` | Background graph (the `STATIC` keyword is optional). |
-| `WITH DEPTH n` | Follow references up to *n* hops for multi-hop lookups. |
+| `WITH DEPTH n` | Read the static statements up to *n* hops from the stream key on each lookup (below). |
 | `CACHE d` | Cache lookup results for duration *d*. |
 | `FROM NAMED <iri>` | Named background graph. |
 
@@ -331,13 +331,21 @@ does not match a triple stored only in another named graph, or in the default gr
 `FROM` still reads every graph in the store. One declaring only `FROM NAMED <g>` matches nothing
 with a plain static pattern: write the pattern inside `GRAPH <g> { … }`, or declare `FROM <g>`.
 
+**`WITH DEPTH n` is honoured since `2.0.0-alpha.24`.** Before, it was parsed and ignored, and every
+lookup read two hops. It bounds what a lookup reads ahead, not how far a pattern reaches: a chain of
+four static patterns answers the same under `WITH DEPTH 1`, `2` and `3` and with no depth (measured
+on `2.0.0-alpha.24`). According to the release notes, a small depth can lose rows of patterns that
+share variables only with one another (`?x ?p ?y . ?y ?q ?z`), and a large depth reads more on every
+arrival.
+
 Because the lookup re-reads the static store per element, updates to background facts are reflected on the
 next matching element.
 
-**No `SERVICE`.** Static patterns are looked up in the engine's own repository only. CQELS-QL has no
-SPARQL 1.1 `SERVICE` clause, and registering a query that uses one fails with a syntax error
-(`extraneous input 'SERVICE'`). For federated one-shot SPARQL over the same background graph, see
-the SPARQL endpoint's *Federation* section (`sparql-endpoint/README.md`).
+**No continuous `SERVICE` yet.** Static patterns are looked up in the engine's own repository only.
+Since `2.0.0-alpha.24` the grammar has `FROM SERVICE <endpoint> CACHE d` (without `CACHE` it is a
+syntax error) and `SERVICE <endpoint> { … }` in `WHERE`, but nothing evaluates them: a query with
+either is refused at registration. Before, both were syntax errors. For federated one-shot SPARQL
+over the same background graph, see the SPARQL endpoint's *Federation* section (`sparql-endpoint/README.md`).
 
 **Elimination semantics.** A static pattern is a *required* join, exactly as in SPARQL 1.1: if the
 lookup finds no match, the row is eliminated. This is what lets a static pattern act as a **guard** —
@@ -418,13 +426,20 @@ NOT <eventVar>
   events" (a gap constraint, not adjacency). A `NOT` step takes no quantifier: since
   `2.0.0-alpha.21` a quantified negation such as `NOT ?e+` is refused at registration. It may
   follow an optional argument: `SEQ(?a ; ?b? ; NOT ?c ; ?d)` is accepted (measured on
-  `2.0.0-alpha.23`, and the same on alpha.22), and over `a c d` it gives no match: with `?b`
+  `2.0.0-alpha.24`, and the same on alpha.22), and over `a c d` it gives no match: with `?b`
   skipped, the gap runs from `a`.
 - A **trailing** `NOT` — `SEQ(?a ; NOT ?b)`, or one followed only by optional arguments such as
   `SEQ(?a ; NOT ?b ; ?c?)` — needs a time window to close it. Under `[RANGE …]` it is accepted;
   since `2.0.0-alpha.21` it is refused at registration under `[NOW]` or `[TRIPLES n]`. Under
-  `[RANGE d]`, `SEQ(?a ; NOT ?b)` emits `[a]` once an event or watermark past `a` + *d* arrives
-  with no `?b` before it; earlier alphas emitted it only if the stream ended first.
+  `[RANGE d]`, `SEQ(?a ; NOT ?b)` emits `[a]` once an event past `a` + *d* arrives
+  with no `?b` before it (`advanceTo` alone did not emit it, measured on `2.0.0-alpha.24`); earlier alphas emitted it only if the stream ended first.
+- Since `2.0.0-alpha.24` a CEP query is refused at registration when its `WHERE` holds something the
+  CEP route does not evaluate. That includes `OPTIONAL`, `UNION`, `FILTER NOT EXISTS`, a static
+  pattern, a triple pattern whose subject is no `SEQ` argument, a `STREAM t` block with no
+  `FROM STREAM t`, a `FILTER` that reads no `SEQ` argument's variables or reads a `BIND` variable, a
+  condition beside `SEQ` in the same `FILTER` (give it its own), a second `SEQ`, and `NOT` on the
+  first argument. The same holds under directional windows. Before, each was ignored: the query
+  registered and matched as if it were not there. Remove the clause to keep those matches.
 - Each event variable may appear **once** in a `SEQ`; since `2.0.0-alpha.21` a repeated one is
   refused at registration.
 
@@ -453,19 +468,19 @@ match, `[a c]` with the first `c` — as `SEQ(?a ; ?c)` does — where earlier a
 
 **Event matching.** If an event variable is the subject of a *single* triple pattern, it fires when one
 statement matches. If it is the subject of *several* patterns, it fires only when a single stream element
-satisfies all of them consistently (reified-event shape). One caveat, measured on `2.0.0-alpha.23` (and
-the same on alpha.22): a single-pattern event fires on an element pushed as one statement
-(`push(statement, t)`), but not on an element pushed as a collection (`push(List.of(statement), t)`),
-even one of a single statement ([#87](https://github.com/cqels/CQELS4J/issues/87)). Multi-pattern
-events fire on collections.
+satisfies all of them consistently (reified-event shape). Since `2.0.0-alpha.24` a single-pattern
+event fires on an element pushed as a collection (`push(List.of(statement), t)`), of one statement or
+several, as it does on one pushed as a statement (`push(statement, t)`). Before, it did not fire on a
+collection ([#87](https://github.com/cqels/CQELS4J/issues/87)), so a query over multi-statement
+elements can now report more matches, and a `NOT` step can now cancel one.
 
 Since `2.0.0-alpha.23` an event pattern treats a literal, number or boolean object as a constant,
 not a variable. An IRI and a quoted literal compare by RDF term equality: an IRI does not match a
 literal holding its text, a default-prefix name (`:A`) or a literal containing a colon matches its
 own term, and `"5"^^xsd:integer` matches only that term. A bare number or boolean compares by
-lexical form instead: measured on `2.0.0-alpha.23`, `5` matches `"5"`, `"5"^^xsd:int` and
+lexical form instead: measured on `2.0.0-alpha.24`, `5` matches `"5"`, `"5"^^xsd:int` and
 `"5"^^xsd:integer` but not `"05"^^xsd:integer`, and `true` matches `"true"` and `"TRUE"`. Measured
-on `2.0.0-alpha.23`: `?e ex:level 5` no longer matches `ex:level 7`, and `?e ex:kind :A` now matches
+on `2.0.0-alpha.24`: `?e ex:level 5` no longer matches `ex:level 7`, and `?e ex:kind :A` now matches
 `ex:kind ex:A` under `PREFIX : <http://example.org/>`; before `2.0.0-alpha.23` the first matched
 and the second did not.
 
@@ -497,14 +512,14 @@ currently supported on directional CEP).
 `PatternMatch`, whatever the `SELECT` list says (`getNamedEvents()`, `getRunByName()`). Since
 `2.0.0-alpha.23`, `CepProjection.of(query).row(match)` gives the row the query selects: each `SEQ`
 argument binds its variables from the first event it consumed, a `BIND` is evaluated over them, and
-the `SELECT` list picks the row. Measured on `2.0.0-alpha.23`,
+the `SELECT` list picks the row. Measured on `2.0.0-alpha.24`,
 `SELECT ?e1 ?x ?y … { ?e1 ex:val ?x . ?e2 ex:val2 ?y . FILTER(SEQ(?e1 ; ?e2)) }` gives
 `{e1, x, y}` with no `BIND`, and `SELECT ?v WHERE { ?e1 … FILTER(SEQ(?e1 ; ?e2)) BIND(?e1 AS ?v) }`
 gives `{v}`. `CepProjection.of` refuses an aggregate, `GROUP BY`, `HAVING`, `DISTINCT`, `ORDER BY`
 and `LIMIT`, which the CEP route does not evaluate. Over MCP, `register_stream_query` with
 `cep: true` returns the same `SELECT` variables plus `@match` with the match's `start` and `end`,
 and refuses the same clauses. Register a CEP query with `registerCepQuery`: measured on
-`2.0.0-alpha.23` (and the same on alpha.22), `registerCqelsQuery` does not evaluate `SEQ` as a
+`2.0.0-alpha.24` (and the same on alpha.22), `registerCqelsQuery` does not evaluate `SEQ` as a
 sequence — it emits rows before the sequence completes, and repeats them on later arrivals.
 
 ---
@@ -513,7 +528,7 @@ sequence — it emits rows before the sequence completes, and repeats them on la
 
 How window contents are turned back into an output stream follows the RSP-QL operators:
 
-| Operator | Emits | In CQELS-QL (measured on `2.0.0-alpha.23`) |
+| Operator | Emits | In CQELS-QL (measured on `2.0.0-alpha.24`) |
 |----------|-------|---------------------------------------------|
 | **RStream** | the complete window contents on each update (stateful) | No keyword: `SELECT Rstream(…)` is refused at parse. A windowed join of several patterns over **one** stream already re-reports the whole window on each arrival. A join across several streams does not: it emits only the pairs the arrival creates. |
 | **IStream** | only newly added elements per update | `SELECT Istream(?a ?b)` since `2.0.0-alpha.22`, `Istream(DISTINCT …)` since `2.0.0-alpha.23`, on the routes below |
@@ -558,7 +573,7 @@ Over an aggregate it runs only where the incremental route folds one `COUNT` / `
 `MIN` / `MAX` over one stream triple pattern once per closed window (`[RANGE d]`, `EMIT ON_CLOSE`,
 and since `2.0.0-alpha.23` the default `[SLIDE d STEP s]`), with or without `GROUP BY` and
 `HAVING`; a window's row is reported only when it differs from the previous window's. Measured on
-`2.0.0-alpha.23` under `[RANGE 3s]` over elements at 100, 1500, 3500 and 7000 ms,
+`2.0.0-alpha.24` under `[RANGE 3s]` over elements at 100, 1500, 3500 and 7000 ms,
 `SELECT Istream(?c (COUNT(*) AS ?n)) … GROUP BY ?c HAVING(COUNT(*) > 0)` reports `n=2`, then
 `n=1`. Other shapes are refused at registration, with a message naming
 the construct:
@@ -587,29 +602,29 @@ are called out.
   Since `2.0.0-alpha.22` the arithmetic can go over the aggregate's alias instead: measured,
   `(COUNT(*) AS ?n) (?n * 10 AS ?scaled)` under `[TRIPLES 3]` reports 10, 20, 30. An expression
   over plain variables, such as `(STR(?x) AS ?out)`, is accepted only in a query with an aggregate:
-  measured on `2.0.0-alpha.23`, `SELECT ?c (STR(?c) AS ?out) (COUNT(*) AS ?n) … GROUP BY ?c` reports
+  measured on `2.0.0-alpha.24`, `SELECT ?c (STR(?c) AS ?out) (COUNT(*) AS ?n) … GROUP BY ?c` reports
   `out` beside `n`. Without an aggregate — `GROUP BY` alone is not enough — it is refused at
   registration with a message naming the rewrite, `BIND(STR(?x) AS ?out)` in `WHERE`
   ([#131](https://github.com/cqels/CQELS4J/issues/131)). On a single-pattern stream query, `DISTINCT` is scoped to the
   window. Under `[NOW]` that means one arrival: since `2.0.0-alpha.21` the same projection from two
   arrivals is reported twice. With `ORDER BY … LIMIT`, alpha.21 could also repeat a projection
   within one arrival, once for each row that improved the sort (upstream #904). Measured on
-  `2.0.0-alpha.23`, `SELECT DISTINCT ?o … [NOW] … ORDER BY DESC(?x) LIMIT 1` over one element
+  `2.0.0-alpha.24`, `SELECT DISTINCT ?o … [NOW] … ORDER BY DESC(?x) LIMIT 1` over one element
   carrying `(o1 ex:v 1) (o1 ex:v 2) (o1 ex:v 3)` emits `o1` once, as it did on alpha.20.
-  Measured on `2.0.0-alpha.23`, `SELECT DISTINCT ?v` under `[RANGE 2s]` over 10 @0, 10 @500,
+  Measured on `2.0.0-alpha.24`, `SELECT DISTINCT ?v` under `[RANGE 2s]` over 10 @0, 10 @500,
   20 @1000, 30 @1500, 10 @3600 and 40 @3700 ms reports 10, 20, 30, 10, 40 on a single
   fixed-predicate pattern. Since `2.0.0-alpha.23` the windowed hash join and the windowed join
   beside a static pattern de-duplicate within each evaluation instead of over the query's life:
   over `STREAM S { ?o ?p ?v }` the same input reports `[10] [10] [10,20] [10,20,30] [10] [10,40]`,
   one bracket per arrival. Before `2.0.0-alpha.23` they reported 10, 20, 30, 40, once each for the
   query's life. `Istream(DISTINCT …)` (§8) reports a row when it enters the window's distinct rows,
-  so a row that leaves the window and comes back is reported again: measured on `2.0.0-alpha.23`,
+  so a row that leaves the window and comes back is reported again: measured on `2.0.0-alpha.24`,
   `Istream(DISTINCT ?v)` under `[RANGE 2s]` over 10 @0, 20 @3000 and 10 @6000 reports 10, 20, 10.
   To report each row once over the query's life, de-duplicate in the listener.
 - **`CONSTRUCT`**, since `2.0.0-alpha.23` ([#45](https://github.com/cqels/CQELS4J/issues/45)):
   register it with `CQELSEngine.registerConstructQuery`, which hands the listener one
   `GraphStreamElement` per solution whose filled template is not empty (see *Result shape* above);
-  `registerCqelsQuery` refuses it. Measured on `2.0.0-alpha.23`,
+  `registerCqelsQuery` refuses it. Measured on `2.0.0-alpha.24`,
   `CONSTRUCT { ?o ex:double ?y } … [NOW] … BIND(?v * 2 AS ?y)` emits `(a ex:double 2)` and then
   `(b ex:double 10)`, and `CONSTRUCT Istream { … }` emits only new solutions. It runs on a
   single-stream query over `[NOW]`, `[RANGE]`, `[SLIDE]` or `[TRIPLES]`, with `FILTER` and `BIND`
@@ -622,7 +637,7 @@ are called out.
 - **Aggregates:** `COUNT(*)` / `COUNT(?v)`, `SUM`, `AVG`, `MIN`, `MAX`, `GROUP_CONCAT(?v; SEPARATOR=", ")`,
   and since `2.0.0-alpha.22` per-aggregate `DISTINCT` (`COUNT(DISTINCT ?v)`).
   *Note:* `GROUP BY` selects **per-group** results rather than global ones; it is **not** required
-  for an aggregate to apply. Measured on `2.0.0-alpha.23`, a global (no `GROUP BY`) `COUNT(*)`
+  for an aggregate to apply. Measured on `2.0.0-alpha.24`, a global (no `GROUP BY`) `COUNT(*)`
   accumulates correctly over every window that accumulates — `[RANGE]`, `[TRIPLES]`, `[SLIDE]`.
   Since `2.0.0-alpha.23` an aggregate also sees a solution that binds none of its arguments:
   `SELECT (COUNT(?missing) AS ?n) (COUNT(*) AS ?c)` reports `{n=0, c=2}` for the closed
@@ -630,7 +645,7 @@ are called out.
   of a group in which no row binds the argument is 0. Before `2.0.0-alpha.23` the first reported
   no row and the second `null`. Since `2.0.0-alpha.23` an aggregate without `GROUP BY` over a
   `WHERE` with no stream pattern is refused at registration. One exception remains, an upstream
-  known issue since `2.0.0-alpha.22`, measured unchanged on `2.0.0-alpha.23` under `[RANGE 3s]`
+  known issue since `2.0.0-alpha.22`, measured unchanged on `2.0.0-alpha.24` under `[RANGE 3s]`
   and `[TRIPLES 3]`:
   - **A `GROUP BY` key compares a literal by its label, ignoring its language tag or datatype**,
     so `"cat"@en` and `"cat"@fr` fall into one group, reported under the first key seen
@@ -650,7 +665,7 @@ are called out.
   arriving element, reported on every arrival.
 
   The table below is a list of **measured cases**, not a rule, and shapes outside it have not been
-  tested. All measured on `2.0.0-alpha.23` with one stream pattern and `[RANGE 3s]`, using elements
+  tested. All measured on `2.0.0-alpha.24` with one stream pattern and `[RANGE 3s]`, using elements
   timestamped 2800, 2900 and 3100 ms, with no `EMIT` clause:
 
   | Query shape | Result |
@@ -683,18 +698,18 @@ are called out.
 
 
 - **`FILTER(expr)`** — operators `= != < > <= >= && || !` `+ - * /`, plus built-ins; full SPARQL
-  effective-boolean-value semantics. Verified working on `2.0.0-alpha.23`: `BOUND`, `IF`, `STR`,
+  effective-boolean-value semantics. Verified working on `2.0.0-alpha.24`: `BOUND`, `IF`, `STR`,
   `CONCAT`, `ABS`, `SUBSTR`, `IRI`, `year(...)`, `sameTerm`, and a prefixed name used as a constant
   (resolved against the query's own `PREFIX` declarations, the same as in a triple pattern). Since
   `2.0.0-alpha.22` also `REPLACE`, `COALESCE`, `REGEX` and `STRDT`, and a string literal's escapes
   (`"a\nb"` has `STRLEN` 3).
-  **`=` and `!=` ignore a language tag** ([#117](https://github.com/cqels/CQELS4J/issues/117)). Measured on `2.0.0-alpha.23` (and the same on alpha.21 and alpha.22),
+  **`=` and `!=` ignore a language tag** ([#117](https://github.com/cqels/CQELS4J/issues/117)). Measured on `2.0.0-alpha.24` (and the same on alpha.21 and alpha.22),
   `"cat"@en = "cat"@fr` holds and `!=` does not, whether both values come from the stream or one is
   a constant; `"cat"@en = "cat"` holds too. In SPARQL 1.1 these are distinct terms. `sameTerm`
   tells them apart, as does adding `LANG(?x) = "fr"` to the comparison.
   **Not every SPARQL 1.1 built-in is evaluated**, and an unevaluated one fails the same silent way an
   unregistered function IRI does — no registration error, `FILTER` simply never matches and `BIND`
-  leaves the variable unbound. Known gaps on `2.0.0-alpha.23`:
+  leaves the variable unbound. Known gaps on `2.0.0-alpha.24`:
 
   | Construct | SPARQL 1.1 | Status | Use instead |
   |-----------|-----------|--------|-------------|
@@ -709,7 +724,7 @@ are called out.
   same pair of durations orders one way in a `FILTER` and the other way in `MAX`.
 - **`BIND(expr AS ?v)`** — computed variables. Since `2.0.0-alpha.22` the group's `FILTER` sees a
   `BIND` target on every route, as SPARQL 1.1 requires
-  ([#83](https://github.com/cqels/CQELS4J/issues/83)). Measured on `2.0.0-alpha.23` beside a
+  ([#83](https://github.com/cqels/CQELS4J/issues/83)). Measured on `2.0.0-alpha.24` beside a
   static graph pattern, `BIND(?x * 2 AS ?y) FILTER(?y > 5)` answers, and `FILTER(!BOUND(?y))`
   correctly drops the row. The same holds beside `FILTER NOT EXISTS`, and with `OPTIONAL` and
   `GROUP BY` under `[TRIPLES 2]`. Before `2.0.0-alpha.22`, on a query with a static graph pattern,
@@ -735,14 +750,14 @@ are called out.
   join.
 
   Since `2.0.0-alpha.22` the group's `FILTER` runs after its `OPTIONAL` on every route
-  ([#85](https://github.com/cqels/CQELS4J/issues/85)). Measured on `2.0.0-alpha.23`, the negation
+  ([#85](https://github.com/cqels/CQELS4J/issues/85)). Measured on `2.0.0-alpha.24`, the negation
   idiom `OPTIONAL { ?o ex:label ?l } FILTER(!BOUND(?l))` admits only the rows with no label, and
   `FILTER(BOUND(?l))` only the rows with one. That holds on a stream-only query, and on a
   `GROUP BY` query with a static graph pattern under `[TRIPLES 2]`. On alpha.20 and alpha.21 both
   shapes ran the `FILTER` first, so it saw the variable unbound.
 - **`{ … } UNION { … }`** — alternative patterns merged before `FILTER`. Since `2.0.0-alpha.23` a
   `UNION` whose static patterns sit only in its arms answers whether or not `SELECT` names the
-  variable joining it to the stream. Measured on `2.0.0-alpha.23` under `[NOW]`, `[TRIPLES 3]` and
+  variable joining it to the stream. Measured on `2.0.0-alpha.24` under `[NOW]`, `[TRIPLES 3]` and
   `[RANGE 3s]`,
   `SELECT ?r ?city … { STREAM S { ?r ex:person ?p } { ?p ex:city ?city } UNION { ?p ex:town ?city } }`
   answers each request with its city; before `2.0.0-alpha.23` it answered nothing unless `?p` was
@@ -754,7 +769,7 @@ are called out.
 - **Property paths (`/`, `^`, `+`, `*`, `?`, `|`)** — **executed on one route since
   `2.0.0-alpha.22`**: the triple patterns of the one `STREAM` block of a single-stream query over a
   `[RANGE]`, `[SLIDE]` or `[TRIPLES]` window, with no static graph pattern. Measured on
-  `2.0.0-alpha.23` under each of those windows, `STREAM S { ?x ex:broader+ ex:root }` over
+  `2.0.0-alpha.24` under each of those windows, `STREAM S { ?x ex:broader+ ex:root }` over
   `leaf → mid → root` answers `mid` and `leaf`, and `ex:broader/ex:broader` answers `leaf`. Every
   other placement is **refused at registration**, with a message naming the path and the route:
   under `[NOW]`, beside a static graph pattern, and in a static pattern, `GRAPH`, `OPTIONAL`,
@@ -778,12 +793,12 @@ are called out.
   `BIND` target that `SELECT` does not name, as in `BIND(?o AS ?k) FILTER NOT EXISTS { ?k ex:kind
   ex:K }` — is refused too, since `2.0.0-alpha.21`: name the variable in `SELECT`, or add a static
   pattern. A variable of the `STREAM` block is carried whether or not it is projected (measured on
-  `2.0.0-alpha.23`).
+  `2.0.0-alpha.24`).
 
   **A triple in the block whose subject is a variable not yet bound there never matches**
   ([#86](https://github.com/cqels/CQELS4J/issues/86)), and the same holds in `OPTIONAL`.
   "Bound" means by the outer row, or by the object of an earlier triple in the block, in written
-  order. Measured on `2.0.0-alpha.23` (and the same on alpha.21 and alpha.22), with the store
+  order. Measured on `2.0.0-alpha.24` (and the same on alpha.21 and alpha.22), with the store
   holding `br1 ex:stageInstance si1 ; ex:objective ex:breach` and `si1 ex:violation br1`, and
   elements naming `si1` then `si2` under `[NOW]`:
   `FILTER NOT EXISTS { ?b ex:stageInstance ?si ; ex:objective ex:breach }` keeps both rows,
@@ -843,7 +858,7 @@ PREFIX geof: <http://www.opengis.net/def/function/geosparql/>
 PREFIX uom:  <http://www.opengis.net/def/uom/OGC/1.0/>
 ```
 
-**Functions.** Measured on `2.0.0-alpha.23`, each of these returns a value over a polygon and a
+**Functions.** Measured on `2.0.0-alpha.24`, each of these returns a value over a polygon and a
 point:
 
 | Group | Functions | Returns |
@@ -880,7 +895,7 @@ units leave the result unbound; measured with `uom:kilometre`, `uom:m`, `uom:km`
 `unit:M`. A call with no unit is unbound too.
 
 For geometries other than two points, treat `distance` as approximate, and expect it to be
-unbound near the poles and across the antimeridian. Measured on `2.0.0-alpha.23`:
+unbound near the poles and across the antimeridian. Measured on `2.0.0-alpha.24`:
 
 - From `POINT(0 0)` to `MULTIPOINT((50 0), (0 49))` it reports 50°, although the nearer point is
   49° away.
@@ -905,7 +920,7 @@ unbound near the poles and across the antimeridian. Measured on `2.0.0-alpha.23`
 
 **Silently unbound.** As with any function (see *Extension functions* above), a call that does
 not evaluate is a type error: a `FILTER` drops the row and a `BIND` leaves the variable unbound.
-Measured on `2.0.0-alpha.23`, that covers:
+Measured on `2.0.0-alpha.24`, that covers:
 
 - the GeoSPARQL 1.1 additions: `area`, `length`, `centroid`, `isEmpty`, `isSimple`,
   `dimension`, `minX` / `maxY`, `numGeometries`, `asGeoJSON` and `transform`;
@@ -917,7 +932,7 @@ Measured on `2.0.0-alpha.23`, that covers:
 spatial index over the static geometries instead of scanning them
 ([#97](https://github.com/cqels/CQELS4J/issues/97)). Whether it does depends on the route the
 query takes, not on the filter alone. With 10,000 static geometries, measured on
-`2.0.0-alpha.23` (and the same classification on alpha.22):
+`2.0.0-alpha.24` (and the same classification on alpha.22):
 
 - **These used the index:**
   - a multi-pattern `STREAM` block under `[NOW]`;
@@ -931,20 +946,21 @@ query takes, not on the filter alone. With 10,000 static geometries, measured on
   - the single-pattern `[NOW]` query with `COUNT(*)` and `GROUP BY ?id`;
   - the nested `sfWithin(…, geof:buffer(…))` form.
 
-Measured on `2.0.0-alpha.23` on a grid of 10,000 static points 0.0002° × 0.0001° apart, with 20
+Measured on `2.0.0-alpha.24` on a grid of 10,000 static points 0.0002° × 0.0001° apart, with 20
 stream points under `[NOW]`, median time per element (on a shared machine; read the ratios, not
 the milliseconds):
 
 | Filter | Median per element |
 |--------|--------------------|
-| `geof:distance(?pt, ?pp, uom:metre) <= 25` | 4 ms |
-| `geof:sfWithin(?pp, geof:buffer(?pt, 25, uom:metre))` | 793 ms |
-| a non-geo baseline `FILTER(STR(?pp) = "none")` | 68 ms |
+| `geof:distance(?pt, ?pp, uom:metre) <= 25` | 1.3 ms |
+| `geof:sfWithin(?pp, geof:buffer(?pt, 25, uom:metre))` | 208 ms |
+| a non-geo baseline `FILTER(STR(?pp) = "none")` | 18 ms |
 
-The scanned distance shapes took 60 to 93 ms, close to the baseline; the buffer form about twelve
-times it. On alpha.22 the same fixture measured 10, 1,486 and 112 ms.
+The scanned distance shapes took 17 to 31 ms under `[NOW]`, close to the baseline, and 103 ms under
+`[RANGE 5s]`, which evaluates every element in the window again; the buffer form took about twelve
+times the baseline. The alpha.23 engine gave 1.4, 200 and 13 ms in the same run.
 
-On that fixture both geo filters return the same 260 matches, but the two forms are not exactly
+On that fixture both geo filters return the same 240 matches, but the two forms are not exactly
 equivalent: a buffer is a polygon that approximates the circle. Measured, a point 24.95 m away
 is within the distance threshold but outside the 25 m buffer. Prefer the distance form, and check that
 your query shape is one of those indexed above.
@@ -969,7 +985,7 @@ starts with `MATCH` is a syntax error.
 CypherQL accepts `[NOW]`, `[TRIPLES n]`, `[RANGE d]` and `[SLIDE d STEP s]`; the directional
 `[PAST …]` / `[FUTURE …]` forms are a syntax error. Since `2.0.0-alpha.22`, `[RANGE]` and `[SLIDE]`
 answer on a live stream once an element's event time passes the window's end. On alpha.20 and
-alpha.21 they reported nothing until the source completed. Measured on `2.0.0-alpha.23` with
+alpha.21 they reported nothing until the source completed. Measured on `2.0.0-alpha.24` with
 `MATCH (o:Observation) RETURN o` over elements at event times 500, 1000 and 2500 ms: under
 `[RANGE 2s]` and `[SLIDE 2s STEP 1s]` nothing is reported until the element at 2500 arrives, and
 then `o1` and `o2`. `[TRIPLES 2]` reports `o1` and `o2` as the second element arrives. As with
@@ -979,9 +995,16 @@ over `leaf → mid → root`, pushed as two elements under `[TRIPLES 2]`, it ans
 pairs. `RETURN DISTINCT` needs a projected variable or property; under `[NOW]`, the same `o.type`
 from two arrivals is reported twice.
 
+Since `2.0.0-alpha.24` a CypherQL `MATCH` that puts a `STREAM s { … }` group beside a static pattern
+(`FROM STATIC "g"`) joins every stream match with every static match that agrees on the shared
+variables. Measured with `MATCH STREAM ticks { (t)-[:tick]->(x) }, (x)-[:cluster]->(c)`: one row,
+where alpha.23 gave none because it looked up only the subject of the element's first statement.
+CypherQL also has `WITH` since `2.0.0-alpha.24`, as in `WITH t, count(x) AS n WHERE n > 0`; alpha.23
+gave a syntax error.
+
 Since `2.0.0-alpha.23` CypherQL also has `OPTIONAL MATCH`, `IS NULL` / `IS NOT NULL`, and
 comparisons between two values of a row, and its comparisons follow openCypher. Measured on
-`2.0.0-alpha.23`, against alpha.22:
+`2.0.0-alpha.24`, against alpha.22:
 
 - `OPTIONAL MATCH (a)-[:FRIEND]->(f)` keeps a person with no friend, `f` absent; alpha.22 gave a
   syntax error. `WHERE f IS NULL` selects that row.
@@ -1012,11 +1035,12 @@ selectList      ::= 'DISTINCT'? selectElement (','? selectElement)*
                   | 'ISTREAM' '(' 'DISTINCT'? selectElement (','? selectElement)* ')'   -- §8; case-insensitive
 selectElement   ::= Var | '(' expression 'AS' Var ')'
 
-fromClause      ::= fromStream | fromStatic | fromNamedWindow | fromNamed
+fromClause      ::= fromStream | fromStatic | fromNamedWindow | fromNamed | fromService
 fromStream      ::= 'FROM' 'STREAM' Name '[' windowSpec ']'
 fromStatic      ::= 'FROM' 'STATIC'? IRIREF ('WITH' 'DEPTH' INT)? ('CACHE' duration)?
 fromNamedWindow ::= 'FROM' 'NAMED' 'WINDOW' PrefixedName 'ON' Name '[' windowSpec ']'
 fromNamed       ::= 'FROM' 'NAMED' IRIREF ('WITH' 'DEPTH' INT)? ('CACHE' duration)?
+fromService     ::= 'FROM' 'SERVICE' IRIREF 'CACHE' duration   -- since 2.0.0-alpha.24; refused at registration (§6)
 
 windowSpec      ::= 'NOW'
                   | 'RANGE'  duration ('FUTURE' duration)? ('STEP' duration)? emit? lateness?

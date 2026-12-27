@@ -21,7 +21,7 @@ import org.eclipse.rdf4j.rio.RDFFormat;
 /**
  * Example — <strong>RDF Messages that are datasets</strong>: reading a message's named graphs
  * with {@code GRAPH} inside a {@code STREAM} block, and emitting new RDF Messages with a continuous
- * {@code CONSTRUCT}. Both need {@code 2.0.0-alpha.23}
+ * {@code CONSTRUCT}. Both work since {@code 2.0.0-alpha.23}
  * (<a href="https://github.com/cqels/CQELS4J/issues/125">#125</a>,
  * <a href="https://github.com/cqels/CQELS4J/issues/45">#45</a>).
  *
@@ -65,7 +65,7 @@ import org.eclipse.rdf4j.rio.RDFFormat;
  * first one. {@code [TRIPLES 1]} evaluates one message at a time, so a nanopublication's graphs
  * are never joined with another's.
  *
- * <p>What the engine does not do here, as measured on {@code 2.0.0-alpha.23}: a {@code CONSTRUCT}
+ * <p>What the engine does not do here, as measured on {@code 2.0.0-alpha.24}: a {@code CONSTRUCT}
  * template has no {@code GRAPH}, so every emitted message is a single default graph (a
  * {@code GRAPH} in the template is a syntax error); and {@code GRAPH} and {@code CONSTRUCT} each
  * run on one stream with no static graph pattern. See {@code CQELS-QL_SPEC.md} §4 and §9.

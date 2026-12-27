@@ -41,7 +41,7 @@ class SparqlProtocolServletTest {
     /** A started endpoint: engine, Jetty, base URL of the servlet. */
     record Endpoint(CQELSEngine engine, Server server, String url) implements AutoCloseable {
         static Endpoint start(EndpointOptions options, int seedTriples) throws Exception {
-            CQELSEngine engine = CQELSEngine.builder().id("t-" + System.nanoTime()).withMemoryStore().build();
+            CQELSEngine engine = memoryEngine();
             try (RepositoryConnection c = engine.getRepository().getConnection()) {
                 c.add(iri("EV-7Q2"), iri("depot"), iri("North"));
                 c.add(iri("EV-3K8"), iri("depot"), iri("West"));
@@ -73,6 +73,13 @@ class SparqlProtocolServletTest {
      */
     static EndpointOptions federated() {
         return EndpointOptions.defaults().withFederationEnabled(true).withFederationDestinations(List.of("*"));
+    }
+
+    /** An engine whose own store runs SERVICE as the launcher sets it up; by default the engine refuses it. */
+    private static CQELSEngine memoryEngine() {
+        CQELSEngine engine = CQELSEngine.builder().id("t-" + System.nanoTime()).withMemoryStore().build();
+        SparqlEndpointLauncher.useRdf4jService(engine.getRepository());
+        return engine;
     }
 
     @BeforeAll
@@ -504,11 +511,11 @@ class SparqlProtocolServletTest {
     }
 
     /**
-     * A shape RDF4J 4.3.8 does interrupt: the sort over a 4-way cross product of ~300 triples
+     * A shape RDF4J 4.3.8 and 5.3.3 both interrupt: the sort over a 4-way cross product of ~300 triples
      * stops ~1 s after a 1 s limit, before any row is written, so the status can still be set.
-     * A {@code COUNT} over the same join is NOT interruptible (measured: not by the limit, not by
-     * closing the connection, not by interrupting the thread) — do not use it here; that is what
-     * the slot cap in the next test is for.
+     * A {@code COUNT} over the same join was NOT interruptible on 4.3.8 (measured: not by the limit,
+     * not by closing the connection, not by interrupting the thread); 5.3.3 stops it too. The slot
+     * cap in the next test is for a query that is not stopped.
      */
     static final String SLOW_BUT_STOPPABLE =
             "SELECT ?a WHERE { ?a ?b ?c . ?d ?e ?f . ?g ?h ?i . ?j ?k ?l } ORDER BY ?a LIMIT 1";
@@ -596,7 +603,7 @@ class SparqlProtocolServletTest {
 
     @Test
     void concurrencyCapAnswers503WithRetryAfterAtOnce() throws Exception {
-        CQELSEngine engine = CQELSEngine.builder().id("t-" + System.nanoTime()).withMemoryStore().build();
+        CQELSEngine engine = memoryEngine();
         engine.start();
         SlotHolder holder = new SlotHolder(engine, 1);
         Server server = SparqlEndpointLauncher.startServer(holder, null, "127.0.0.1", 0,
@@ -623,7 +630,7 @@ class SparqlProtocolServletTest {
     /** With every slot held and the smallest pool start-up accepts, rejections and /health still answer. */
     @Test
     void fullSlotsLeaveHealthAndRejectionReachableAtTheMinimumPool() throws Exception {
-        CQELSEngine engine = CQELSEngine.builder().id("t-" + System.nanoTime()).withMemoryStore().build();
+        CQELSEngine engine = memoryEngine();
         engine.start();
         int slots = 3;
         Server probe = SparqlEndpointLauncher.startServer(engine::getRepository, null, "127.0.0.1", 0,
@@ -658,7 +665,7 @@ class SparqlProtocolServletTest {
 
     @Test
     void fewerThreadsThanSlotsIsRefusedAtStartUp() throws Exception {
-        CQELSEngine engine = CQELSEngine.builder().id("t-" + System.nanoTime()).withMemoryStore().build();
+        CQELSEngine engine = memoryEngine();
         try {
             var e = assertThrows(IllegalStateException.class, () -> SparqlEndpointLauncher.startServer(engine,
                     "127.0.0.1", 0, EndpointOptions.defaults().withMaxConcurrentQueries(16), 8, false));
@@ -932,7 +939,7 @@ class SparqlProtocolServletTest {
     /** An OutOfMemoryError gets a plain answer and gives its slot back; the supplier stands in for a heap blow-up. */
     @Test
     void runningOutOfHeapIsAnsweredAndTheSlotReturned() throws Exception {
-        CQELSEngine engine = CQELSEngine.builder().id("t-" + System.nanoTime()).withMemoryStore().build();
+        CQELSEngine engine = memoryEngine();
         engine.start();
         java.util.concurrent.atomic.AtomicInteger calls = new java.util.concurrent.atomic.AtomicInteger();
         java.util.function.Supplier<org.eclipse.rdf4j.repository.Repository> blowsUpOnce = () -> {
@@ -1924,6 +1931,60 @@ class SparqlProtocolServletTest {
     }
 
     /**
+     * What RDF4J 5.3.3 would store as different data fails the LOAD instead: see
+     * {@link JsonLdExpansion}. NDJSON-LD goes through the same checks.
+     */
+    @Test
+    void loadRefusesJsonLdThatWouldBeStoredAsDifferentData() throws Exception {
+        String json = "application/ld+json";
+        String lines = "application/x-ld+ndjson";
+        var docs = serve(java.util.Map.of(
+                "/collapse", respond(200, json, "[{\"@id\":\"sensor[1]\",\"urn:p\":1},{\"@id\":\"sensor[2]\",\"urn:p\":2}]", 0),
+                "/language", respond(200, json, "{\"@id\":\"urn:a\",\"urn:p\":[{\"@value\":\"w\",\"@language\":\"en_US\"},{\"@value\":\"k\"}]}", 0),
+                "/direction", respond(200, json, "{\"@id\":\"urn:a\",\"urn:p\":{\"@value\":\"w\",\"@direction\":\"rtl\"}}", 0),
+                "/collapse.nd", respond(200, lines, "{\"@id\":\"urn:a\",\"urn:p\":1}\n{\"@id\":\"s t\",\"urn:p\":1}\n", 0),
+                "/notjson", respond(200, json, "{\"@id\":", 0),
+                "/notriple", respond(200, json, "{\"@graph\":{\"@id\":\"urn:a\"}}", 0),
+                "/good", respond(200, json, "{\"@id\":\"urn:a\",\"urn:p\":{\"@value\":21.5,\"@type\":\"http://www.w3.org/2001/XMLSchema#decimal\"}}", 0),
+                "/good.nd", respond(200, lines, "\uFEFF{\"@id\":\"_:b\",\"urn:q\":1}\r\n\n{\"@id\":\"_:b\",\"urn:r\":\"x\u2028y\"}", 0),
+                "/nullbase", respond(200, json, "{\"@context\":{\"@base\":null},\"@id\":\"s\",\"urn:nullbase\":1}", 0)));
+        try (Endpoint ep = Endpoint.start(federated().withUpdateEnabled(true), 0)) {
+            for (String path : List.of("/collapse", "/language", "/direction", "/collapse.nd", "/notjson")) {
+                String load = "<" + base(docs) + path + ">";
+                assertEquals(502, post(ep.url(), "application/sparql-update", "LOAD " + load, null).statusCode(), path);
+                assertEquals(204, post(ep.url(), "application/sparql-update", "LOAD SILENT " + load, null).statusCode(), path);
+                assertFalse(ask(ep.url(), "ASK { ?s <urn:p> ?o }"), path + " stored something");
+            }
+            for (String path : List.of("/notriple", "/good", "/good.nd", "/nullbase")) {
+                var r = post(ep.url(), "application/sparql-update", "LOAD <" + base(docs) + path + ">", null);
+                assertEquals(204, r.statusCode(), path + ": " + r.body());
+            }
+            assertTrue(ask(ep.url(), "ASK { <urn:a> <urn:p> 21.5 . ?b <urn:q> 1 ; <urn:r> ?r }"));
+            assertFalse(ask(ep.url(), "ASK { ?s <urn:nullbase> ?o }"), "\"@base\": null was replaced by the source's URL");
+        } finally {
+            docs.stop(0);
+        }
+    }
+
+    /** A context's own relative context is resolved against where a redirect led (w3id, purl). */
+    @Test
+    void loadResolvesAContextAgainstItsRedirectTarget() throws Exception {
+        String json = "application/ld+json";
+        var docs = serve(java.util.Map.of(
+                "/ns/x", respond(302, json, "", 0, "Location", "/v1/ctx.jsonld"),
+                "/v1/ctx.jsonld", respond(200, json, "{\"@context\":\"base.jsonld\"}", 0),
+                "/v1/base.jsonld", respond(200, json, "{\"@context\":{\"p\":\"urn:p\"}}", 0),
+                "/doc", respond(200, json, "{\"@context\":\"/ns/x\",\"@id\":\"urn:a\",\"p\":\"v\"}", 0)));
+        try (Endpoint ep = Endpoint.start(federated().withUpdateEnabled(true), 0)) {
+            var r = post(ep.url(), "application/sparql-update", "LOAD <" + base(docs) + "/doc>", null);
+            assertEquals(204, r.statusCode(), r.body());
+            assertTrue(ask(ep.url(), "ASK { <urn:a> <urn:p> \"v\" }"));
+        } finally {
+            docs.stop(0);
+        }
+    }
+
+    /**
      * A chunked body whose framing never yields a byte — a chunk extension sent a character at a
      * time — kept the slot past the deadline, the traffic keeping the idle timeout away.
      */
@@ -2083,7 +2144,7 @@ class SparqlProtocolServletTest {
         var remote = serve(java.util.Map.of("/fast", respond(200, "application/sparql-results+json",
                 "{\"head\":{\"vars\":[]},\"results\":{\"bindings\":[]}}", 0)));
         var manager = new org.eclipse.rdf4j.http.client.SharedHttpClientSessionManager();
-        CQELSEngine engine = CQELSEngine.builder().id("t-" + System.nanoTime()).withMemoryStore().build();
+        CQELSEngine engine = memoryEngine();
         engine.start();
         String q = "SELECT * WHERE { SERVICE <" + base(remote) + "/fast> { ?s ?p ?o } }";
         try {
@@ -2105,7 +2166,7 @@ class SparqlProtocolServletTest {
             manager.shutDown();
         }
         // the servlet mounted without limitOutboundRequests: SERVICE waits for it
-        CQELSEngine bare = CQELSEngine.builder().id("t-" + System.nanoTime()).withMemoryStore().build();
+        CQELSEngine bare = memoryEngine();
         bare.start();
         Server server = SparqlEndpointLauncher.startServer(bare::getRepository, null, "127.0.0.1", 0,
                 federated(), 64, false);
@@ -2309,7 +2370,7 @@ class SparqlProtocolServletTest {
     /** The refusal was in main only, so a program embedding through startServer opened an unauthenticated 0.0.0.0. */
     @Test
     void startServerItselfRefusesAnUnauthenticatedRemoteBind() throws Exception {
-        CQELSEngine engine = CQELSEngine.builder().id("t-" + System.nanoTime()).withMemoryStore().build();
+        CQELSEngine engine = memoryEngine();
         try {
             var e = assertThrows(IllegalStateException.class, () -> SparqlEndpointLauncher.startServer(engine,
                     "0.0.0.0", 0, EndpointOptions.defaults(), 64, false));
@@ -2626,7 +2687,7 @@ class SparqlProtocolServletTest {
 
     @Test
     void healthAndReadySayWhatIsWrong() throws Exception {
-        CQELSEngine engine = CQELSEngine.builder().id("t-" + System.nanoTime()).withMemoryStore().build();
+        CQELSEngine engine = memoryEngine();
         engine.start();
         Server server = SparqlEndpointLauncher.startServer(engine, "127.0.0.1", 0,
                 EndpointOptions.defaults().withMaxConcurrentQueries(1), 64, false);
@@ -2691,7 +2752,7 @@ class SparqlProtocolServletTest {
     /** Jetty's stop cut every request in progress off at once; it now lets them finish, refusing new ones. */
     @Test
     void stopLetsARequestInProgressFinish() throws Exception {
-        CQELSEngine engine = CQELSEngine.builder().id("t-" + System.nanoTime()).withMemoryStore().build();
+        CQELSEngine engine = memoryEngine();
         engine.start();
         Server server = SparqlEndpointLauncher.startServer(engine, "127.0.0.1", 0,
                 EndpointOptions.defaults().withShutdownSeconds(15), 64, false);
@@ -2745,7 +2806,7 @@ class SparqlProtocolServletTest {
 
     @Test
     void stopCutsOffWhatOutlivesTheDrain() throws Exception {
-        CQELSEngine engine = CQELSEngine.builder().id("t-" + System.nanoTime()).withMemoryStore().build();
+        CQELSEngine engine = memoryEngine();
         engine.start();
         Server server = SparqlEndpointLauncher.startServer(engine, "127.0.0.1", 0,
                 EndpointOptions.defaults().withShutdownSeconds(1).withMaxUploadSeconds(0), 64, false);
@@ -2772,7 +2833,7 @@ class SparqlProtocolServletTest {
      */
     @Test
     void anUpdateCutOffByTheStopIsRolledBack() throws Exception {
-        CQELSEngine engine = CQELSEngine.builder().id("t-" + System.nanoTime()).withMemoryStore().build();
+        CQELSEngine engine = memoryEngine();
         engine.start();
         SlotHolder holder = new SlotHolder(engine, 1);
         holder.deaf = true;   // otherwise Jetty's interrupt on stop fails the update before it gets to commit
@@ -2830,7 +2891,7 @@ class SparqlProtocolServletTest {
         // and returns normally. That answer is only buffered (RDF4J's result writers flush the
         // stream themselves, so a 200 would fail inside the servlet, where a filter could see it):
         // Jetty's completion, after every filter has returned, is what tries to send it, and fails.
-        CQELSEngine engine = CQELSEngine.builder().id("t-" + System.nanoTime()).withMemoryStore().build();
+        CQELSEngine engine = memoryEngine();
         engine.start();
         SlotHolder holder = new SlotHolder(engine, 1);
         Server server = SparqlEndpointLauncher.startServer(holder, null, "127.0.0.1", 0, EndpointOptions.defaults(), 64, false);

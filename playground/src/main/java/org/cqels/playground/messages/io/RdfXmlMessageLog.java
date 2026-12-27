@@ -37,7 +37,7 @@ import org.eclipse.rdf4j.rio.Rio;
  * CQELS stream element.
  *
  * <p>The log is read with StAX, one {@code <rdf:RDF>} element at a time, as the draft suggests.
- * Each element is copied out as a standalone RDF/XML document and parsed by RDF4J 4.3.8's own
+ * Each element is copied out as a standalone RDF/XML document and parsed by RDF4J 5.3.3's own
  * RDF/XML parser, which gives:
  * <ul>
  *   <li>blank-node identifiers scoped to their message (§2.4.1): the same {@code rdf:nodeID} in
@@ -58,7 +58,7 @@ import org.eclipse.rdf4j.rio.Rio;
  *   <li>a {@code rdf:version} label on {@code <rdfm:MessageLog>} without the {@code -messages}
  *       suffix (§1.7), as the Turtle reader refuses one;</li>
  *   <li>a document type declaration: DTDs and external entities are not processed;</li>
- *   <li>RDF 1.2 syntax that RDF4J 4.3.8 would read as different data:
+ *   <li>RDF 1.2 syntax that RDF4J 5.3.3 would read as different data:
  *       {@code rdf:parseType="Triple"} (read as an XML literal), {@code rdf:annotation} and
  *       {@code rdf:annotationNodeID} (read as an extra triple), all tracked in
  *       <a href="https://github.com/cqels/CQELS4J/issues/133">#133</a>.</li>
@@ -302,7 +302,7 @@ public final class RdfXmlMessageLog {
      * {@code [] a ex:Heartbeat} took 20 s), so this compares, in linear time, the statements with
      * blank nodes masked, the number of blank nodes, and each blank node's masked neighbourhood. It
      * is not an isomorphism test: it misses any rewiring that leaves every blank node's one-step
-     * neighbourhood the same (a ring of six against two rings of three). The RDF4J 4.3.8 writer's
+     * neighbourhood the same (a ring of six against two rings of three). The RDF4J 5.3.3 writer's
      * only change to blank-node structure is merging two nodes whose IDs it mangles to the same
      * name, which lowers the blank-node count and is caught; it catches a changed predicate,
      * value or literal too.
@@ -379,7 +379,7 @@ public final class RdfXmlMessageLog {
         }
         if (!element.getName().equals(RDF_RDF) && element.getAttributeByName(RDF_VERSION) != null) {
             throw new IllegalArgumentException("message " + n + " has an rdf:version attribute at "
-                    + where(element) + ", which RDF 1.2 reads as a version announcement and RDF4J 4.3.8"
+                    + where(element) + ", which RDF 1.2 reads as a version announcement and RDF4J 5.3.3"
                     + " would read as an extra rdf:version triple or reject (#133)");
         }
         Attribute parseType = element.getAttributeByName(RDF_PARSE_TYPE);
@@ -389,7 +389,7 @@ public final class RdfXmlMessageLog {
                 : null;
         if (found != null) {
             throw new IllegalArgumentException("message " + n + " uses the RDF 1.2 " + found + " at "
-                    + where(element) + ", which RDF4J 4.3.8 would read as different data (#133)");
+                    + where(element) + ", which RDF4J 5.3.3 would read as different data (#133)");
         }
     }
 
@@ -450,7 +450,7 @@ public final class RdfXmlMessageLog {
                 // rdf:XMLLiteral, predicates such as rdf:li (read back as rdf:_1) or rdf:nodeID, or
                 // one with no XML name. RDF4J writes some of these anyway, so the message is read
                 // back here and refused unless it is the same. rdf:version, an RDF 1.2 syntax term,
-                // is refused as a predicate first: RDF4J 4.3.8 would write and read it back.
+                // is refused as a predicate first: RDF4J 5.3.3 would write and read it back.
                 if (model.contains(null, VF.createIRI(RDF + "version"), null)) {
                     throw new IllegalArgumentException("rdf:version, an RDF 1.2 XML syntax term");
                 }

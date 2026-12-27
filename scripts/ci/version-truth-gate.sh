@@ -84,7 +84,7 @@
 #     bare, not malformed — so a stale stamp in that spelling passed silently
 #     while the vacuity guard stayed satisfied by the other stamps in the file.
 #   * A6 reads README.md's surface counts in their EMPHASISED form only —
-#     **25 tools**, **9 resources**, **10 prompt templates**. That is a doc
+#     **24 tools**, **9 resources**, **10 prompt templates**. That is a doc
 #     convention the gate depends on, and it is deliberate: an unanchored scan
 #     turned every number-plus-noun in running prose into a competing
 #     landing-page claim and blocked merge with "the two landing pages disagree"

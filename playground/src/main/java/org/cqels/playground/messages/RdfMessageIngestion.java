@@ -14,7 +14,7 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * Example — the <strong>W3C RSP Community Group "RDF Messages"</strong> stream envelope (CQELS 2.0.0-alpha.23).
+ * Example — the <strong>W3C RSP Community Group "RDF Messages"</strong> stream envelope (CQELS 2.0.0-alpha.24).
  *
  * <p>An <em>RDF Message</em> is "an RDF Dataset that is intended to be interpreted atomically as a single
  * communicative act". CQELS
@@ -34,9 +34,8 @@ import java.util.concurrent.atomic.AtomicLong;
  * {@link RdfMessageCodec#parseNQuads} — a full round-trip — before ingesting.
  *
  * <p>For the message log formats the codec does not read (Turtle, TriG, NDJSON-LD, YAML-LD,
- * RDF/XML), Server-Sent Events, and the codec's known gaps
- * (<a href="https://github.com/cqels/CQELS4J/issues/126">#126</a>,
- * <a href="https://github.com/cqels/CQELS4J/issues/133">#133</a>), see the
+ * RDF/XML), Server-Sent Events, and what the codec and
+ * RDF4J do not read (<a href="https://github.com/cqels/CQELS4J/issues/133">#133</a>), see the
  * {@code org.cqels.playground.messages.io} package and {@code RDF_MESSAGES_MAPPING.md}.
  *
  * <p>Run: {@code mvn -q compile exec:java -Dexec.mainClass=org.cqels.playground.messages.RdfMessageIngestion}

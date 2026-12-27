@@ -5,7 +5,7 @@ continuous querying and reasoning over high-throughput RDF / graph streams. This
 the next generation of the [CQELS engine prototyped in 2013](https://github.com/cqels/CQELS-1.x),
 rebuilt for edge-to-cloud deployments — code name **COSMO**.
 
-> **Latest release:** [`2.0.0-alpha.23`](https://github.com/cqels/CQELS4J/releases/tag/v2.0.0-alpha.23) · **License:** MIT · **Requires:** JDK 17+
+> **Latest release:** [`2.0.0-alpha.24`](https://github.com/cqels/CQELS4J/releases/tag/v2.0.0-alpha.24) · **License:** MIT · **Requires:** JDK 17+
 >
 > **New here? → [GETTING_STARTED.md](GETTING_STARTED.md)** &nbsp;·&nbsp; **Runnable demos → [playground/](playground/)**
 
@@ -101,7 +101,7 @@ try (CQELSEngine engine = CQELSEngine.builder().withMemoryStore().build()) {
   <dependency>
     <groupId>org.cqels</groupId>
     <artifactId>cqels-engine</artifactId>
-    <version>2.0.0-alpha.23</version>
+    <version>2.0.0-alpha.24</version>
   </dependency>
 </dependencies>
 ```
@@ -220,7 +220,7 @@ electric-vehicle fleet / vehicle-to-grid (V2G) scenario.)
 (`org.cqels:cqels-mcp`, a [Model Context Protocol](https://modelcontextprotocol.io/) server)
 as a runnable jar behind a thin launcher that seeds the [`playground/`](playground/) demos'
 **EV-fleet / V2G** world, so an MCP client such as Claude Desktop gets the full production
-tool surface — **25 tools** covering the four agent-memory types
+tool surface — **24 tools** covering the four agent-memory types
 (`store_memory`/`recall_memory`, episodic `record_event`/`recall_episodes`, procedural
 `save_procedure`/`run_procedure`, working-memory `assemble_context`), continuous stream
 queries (`create_stream`, `push_stream_events`, `register_stream_query`, `remove_stream`), standing SHACL
@@ -290,11 +290,11 @@ worked example is
 [RDF_MESSAGES_MAPPING.md](RDF_MESSAGES_MAPPING.md) maps the RSP Community Group's
 [RDF Messages](https://w3c-cg.github.io/rsp/spec/messages) draft onto CQELS: one message is one
 atomic stream element, the window decides whether messages are read alone or together, and the
-engine's N-Quads codec covers that log format. It records the measured gaps
-([#126](https://github.com/cqels/CQELS4J/issues/126), and
-[#133](https://github.com/cqels/CQELS4J/issues/133) outside N-Quads) and what closed since
-`2.0.0-alpha.23`: `GRAPH` inside a `STREAM` block reads a message's named graphs
-([#125](https://github.com/cqels/CQELS4J/issues/125)), a continuous `CONSTRUCT` emits one message
+engine's N-Quads codec covers that log format. It records the measured gap
+([#133](https://github.com/cqels/CQELS4J/issues/133), outside N-Quads) and what closed: since
+`2.0.0-alpha.24` the codec reads comments and keeps an empty last message
+([#126](https://github.com/cqels/CQELS4J/issues/126)); since `2.0.0-alpha.23`, `GRAPH` inside a
+`STREAM` block reads a message's named graphs ([#125](https://github.com/cqels/CQELS4J/issues/125)), a continuous `CONSTRUCT` emits one message
 per solution with a non-empty template ([#45](https://github.com/cqels/CQELS4J/issues/45)), and the codec carries RDF 1.2
 triple terms.
 

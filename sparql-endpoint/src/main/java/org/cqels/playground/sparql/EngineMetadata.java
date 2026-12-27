@@ -38,7 +38,7 @@ import java.util.function.Supplier;
  * other query sees.
  *
  * <p><strong>What is and is not here.</strong> Only what {@link CQELSEngine} exposes publicly at
- * {@code 2.0.0-alpha.23}: the engine's id and whether it is running, how many queries are
+ * {@code 2.0.0-alpha.24}: the engine's id and whether it is running, how many queries are
  * registered (a count — the engine lists no ids or texts), the live streams with their
  * attributes, and the persistence state. Window contents are not: the engine exposes them only
  * for a query on the opt-in TrieGS route registered with {@code exposeWindow()}, through
@@ -100,7 +100,7 @@ public final class EngineMetadata {
         });
 
         // getStreamNames, not liveStreamCatalog: the catalog is the persistence journal's view and
-        // is empty on an engine without persistence (measured on 2.0.0-alpha.23). Sorted, so the
+        // is empty on an engine without persistence (measured on 2.0.0-alpha.24). Sorted, so the
         // graph reads the same way twice. A stream removed between the two calls is skipped.
         TreeSet<String> names = new TreeSet<>(engine.getStreamNames());
         for (String name : names) {

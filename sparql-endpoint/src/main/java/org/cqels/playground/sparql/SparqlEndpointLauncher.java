@@ -141,7 +141,7 @@ public final class SparqlEndpointLauncher {
         }
 
         // A NativeStore handed to the builder is the caller's to shut down: engine.close() leaves
-        // a supplied repository initialized (measured on 2.0.0-alpha.23). The memory store the
+        // a supplied repository initialized (measured on 2.0.0-alpha.24). The memory store the
         // builder creates itself is closed with the engine.
         Repository store = openNativeStore(storePath);
         CQELSEngine engine = buildEngine(store);
@@ -244,7 +244,7 @@ public final class SparqlEndpointLauncher {
     }
 
     /**
-     * Gives {@code SERVICE} a deadline, for an endpoint with federation enabled. RDF4J 4.3.8 builds
+     * Gives {@code SERVICE} a deadline, for an endpoint with federation enabled. RDF4J builds
      * its {@code SERVICE} client with no connect or socket timeout, so an endpoint that stopped
      * answering held the query's slot past the execution limit (found in the audit after #121:
      * 2.6 s under a 1 s limit). This installs, on {@code repository}'s own federated-service

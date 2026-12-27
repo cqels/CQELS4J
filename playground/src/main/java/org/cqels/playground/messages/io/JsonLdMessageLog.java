@@ -5,6 +5,7 @@ import java.io.StringReader;
 import java.io.StringWriter;
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -22,10 +23,12 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import com.github.jsonldjava.core.DocumentLoader;
-import com.github.jsonldjava.core.JsonLdError;
-import com.github.jsonldjava.core.RemoteDocument;
-import com.github.jsonldjava.utils.JsonUtils;
+import no.hasmac.jsonld.JsonLdError;
+import no.hasmac.jsonld.JsonLdErrorCode;
+import no.hasmac.jsonld.document.Document;
+import no.hasmac.jsonld.document.JsonDocument;
+import no.hasmac.jsonld.loader.DocumentLoader;
+import no.hasmac.jsonld.loader.DocumentLoaderOptions;
 import org.eclipse.rdf4j.model.Model;
 import org.eclipse.rdf4j.model.Statement;
 import org.eclipse.rdf4j.model.impl.LinkedHashModel;
@@ -34,8 +37,8 @@ import org.eclipse.rdf4j.rio.RDFParser;
 import org.eclipse.rdf4j.rio.RDFWriter;
 import org.eclipse.rdf4j.rio.Rio;
 import org.eclipse.rdf4j.rio.helpers.BasicWriterSettings;
-import org.eclipse.rdf4j.rio.helpers.JSONLDMode;
-import org.eclipse.rdf4j.rio.helpers.JSONLDSettings;
+import org.eclipse.rdf4j.rio.jsonld.JSONLDMode;
+import org.eclipse.rdf4j.rio.jsonld.JSONLDSettings;
 import org.eclipse.rdf4j.rio.helpers.StatementCollector;
 import org.snakeyaml.engine.v2.api.Dump;
 import org.snakeyaml.engine.v2.api.DumpSettings;
@@ -76,7 +79,7 @@ import org.snakeyaml.engine.v2.schema.CoreSchema;
  *   <li>anything else: a data message, converted to RDF as {@code {"@context": C, "@graph": L}}
  *       when C is set, as itself otherwise. Its own {@code @context} applies to it alone.</li>
  * </ul>
- * RDF4J 4.3.8 has an NDJSON-LD parser, but it reads all lines as one document, which shares blank
+ * RDF4J 5.3.3 has an NDJSON-LD parser, but it reads all lines as one document, which shares blank
  * nodes across lines and knows no context messages, so it is not used here.
  *
  * <p><strong>YAML-LD</strong>, as §2.3 proposes it: a YAML stream in which each document is one
@@ -102,20 +105,13 @@ import org.snakeyaml.engine.v2.schema.CoreSchema;
  *   <li>Remote contexts are never fetched. A {@code @context} given as a URL is served from the
  *       {@code contexts} map the caller passes (URL to JSON document), and any other URL is an
  *       error.</li>
- *   <li>The JSON-LD processor is jsonld-java 0.13.4, the one {@code rdf4j-rio-jsonld} 4.3.8
- *       uses, and it implements JSON-LD 1.0. JSON-LD 1.1 keywords it would drop or reject, and a
- *       term's scoped {@code @context}, which it would ignore, are refused with an error naming
- *       <a href="https://github.com/cqels/CQELS4J/issues/133">#133</a>, and so is a
- *       property-valued {@code @index}, whose triples it would drop. The check looks at keys only,
- *       without the context, so it also refuses such a keyword used as a key of an index map,
- *       where JSON-LD 1.0 would read it as data; a keyword alias defined in the context is
- *       rejected by jsonld-java itself. Input that JSON-LD 1.0 and 1.1 read differently is read
- *       with the 1.0 meaning, without an error: any term acts as a prefix (1.1 needs a
- *       gen-delim at the end of a plain-string definition, or {@code @prefix}), a whole-valued
- *       number below 10^21 written with a fraction or exponent ({@code 1.0}, {@code 1e2}) is an
- *       {@code xsd:double} (1.1: integer) and an integer of 10^21 or more an {@code xsd:integer}
- *       (1.1: double); see RDF_MESSAGES_MAPPING.md §4.3. Otherwise numbers are typed as RDF4J
- *       types them directly; a floating-point number beyond {@code xsd:double} is refused.</li>
+ *   <li>The JSON-LD processor is the one {@code rdf4j-rio-jsonld} 5.3.3 uses (hasmac-json-ld
+ *       0.10.2), and it implements JSON-LD 1.1. What it would change without an error, such
+ *       as {@code @direction} or a relative IRI with a space, is refused: see
+ *       {@link JsonLdExpansion}.</li>
+ *   <li>Numbers are typed as JSON-LD 1.1 types them: a whole value below 10^21 is an
+ *       {@code xsd:integer}, also when written {@code 1.0} or {@code 1e2}, and most others are an
+ *       {@code xsd:double}. RDF_MESSAGES_MAPPING.md §4.3 has the exceptions.</li>
  * </ul>
  *
  * <p>The writers emit each message as expanded JSON-LD wrapped in {@code {"@graph": [...]}} (an
@@ -135,12 +131,9 @@ public final class JsonLdMessageLog {
     private static final JsonMapper JSON = JsonMapper.builder()
             .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+            // a number reaches RDF4J with the digits it was written with, not rounded to a double
+            .enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
             .build();
-
-    /** JSON-LD 1.1 keywords that a JSON-LD 1.0 processor drops or rejects. */
-    private static final Set<String> JSON_LD_11_KEYWORDS = Set.of(
-            "@direction", "@import", "@included", "@json", "@nest", "@none", "@prefix",
-            "@propagate", "@protected", "@version");
 
     // ------------------------------------------------------------------------------- NDJSON-LD
 
@@ -151,8 +144,8 @@ public final class JsonLdMessageLog {
      * @param baseIri  base IRI for relative IRIs
      * @param contexts remote contexts by URL (may be empty); nothing is fetched over the network
      * @return one statement list per message, in order; an empty message is an empty list
-     * @throws IllegalArgumentException if the log is malformed, uses an unknown remote context or a
-     *                                  JSON-LD 1.1 feature (#133)
+     * @throws IllegalArgumentException if the log is malformed, uses an unknown remote context or
+     *                                  holds something RDF4J would change ({@link JsonLdExpansion})
      */
     public static List<List<Statement>> parseNdjson(String log, String baseIri, Map<String, String> contexts) {
         List<List<Statement>> messages = new ArrayList<>();
@@ -254,7 +247,7 @@ public final class JsonLdMessageLog {
      *
      * @param contexts remote contexts by URL (may be empty); nothing is fetched over the network
      * @throws IllegalArgumentException if the log is malformed, holds an empty document or a value
-     *                                  with no JSON form, or uses a JSON-LD 1.1 feature (#133)
+     *                                  with no JSON form, or holds something RDF4J would change
      */
     public static List<List<Statement>> parseYaml(String log, String baseIri, Map<String, String> contexts) {
         LoadSettings settings = LoadSettings.builder().setSchema(new CoreSchema())
@@ -425,68 +418,20 @@ public final class JsonLdMessageLog {
         if (!(document instanceof ObjectNode) && !(document instanceof ArrayNode)) {
             throw new IllegalArgumentException(where + " is not a JSON-LD document");
         }
-        refuseJsonLd11(document, where);
         RDFParser parser = Rio.createParser(RDFFormat.JSONLD);
-        parser.getParserConfig().set(JSONLDSettings.DOCUMENT_LOADER, new OfflineLoader(contexts));
+        parser.getParserConfig().set(JSONLDSettings.EXCEPTION_ON_WARNING, true);
         StatementCollector collector = new StatementCollector(new LinkedHashModel());
         parser.setRDFHandler(collector);
         try {
-            parser.parse(new StringReader(JSON.writeValueAsString(document)), baseIri);
+            ArrayNode expanded = JsonLdExpansion.expand(document, baseIri, new OfflineLoader(contexts), JSON);
+            if (expanded.isEmpty()) {
+                return List.of();
+            }
+            parser.parse(new StringReader(JSON.writeValueAsString(expanded)), "");
         } catch (IOException | RuntimeException e) {
             throw new IllegalArgumentException(where + " does not convert to RDF: " + rootMessage(e), e);
         }
         return new ArrayList<>((Model) collector.getStatements());
-    }
-
-    /**
-     * Refuse what jsonld-java 0.13.4 (JSON-LD 1.0) would silently drop or misread: a JSON-LD 1.1
-     * keyword used as a key, and a term definition with its own {@code @context}.
-     */
-    static void refuseJsonLd11(JsonNode node, String where) {
-        // Jackson reads 1e400 as a double Infinity, which it would write back as the string
-        // "Infinity"; integers are kept exactly (up to Jackson's 1000 digits)
-        if (node.isDouble() && !Double.isFinite(node.doubleValue())) {
-            throw new IllegalArgumentException(where + " holds the number " + node.asText()
-                    + ", beyond the range of xsd:double");
-        }
-        if (node instanceof ObjectNode object) {
-            for (Map.Entry<String, JsonNode> field : object.properties()) {
-                if (JSON_LD_11_KEYWORDS.contains(field.getKey())) {
-                    throw new IllegalArgumentException(where + " uses the JSON-LD 1.1 keyword "
-                            + field.getKey() + ", which the JSON-LD 1.0 processor of RDF4J 4.3.8"
-                            + " would drop or reject (#133)");
-                }
-                if (field.getKey().equals("@context")) {
-                    refuseScopedContexts(field.getValue(), where);
-                }
-                refuseJsonLd11(field.getValue(), where);
-            }
-        } else if (node instanceof ArrayNode array) {
-            for (JsonNode item : array) {
-                refuseJsonLd11(item, where);
-            }
-        }
-    }
-
-    private static void refuseScopedContexts(JsonNode context, String where) {
-        if (context instanceof ArrayNode array) {
-            for (JsonNode item : array) {
-                refuseScopedContexts(item, where);
-            }
-        } else if (context instanceof ObjectNode object) {
-            for (Map.Entry<String, JsonNode> term : object.properties()) {
-                if (term.getValue() instanceof ObjectNode definition && definition.has("@context")) {
-                    throw new IllegalArgumentException(where + " gives the term '" + term.getKey()
-                            + "' a scoped @context (JSON-LD 1.1), which the JSON-LD 1.0 processor"
-                            + " of RDF4J 4.3.8 would ignore (#133)");
-                }
-                if (term.getValue() instanceof ObjectNode definition && definition.has("@index")) {
-                    throw new IllegalArgumentException(where + " gives the term '" + term.getKey()
-                            + "' a property-valued @index (JSON-LD 1.1), whose triples the JSON-LD 1.0"
-                            + " processor of RDF4J 4.3.8 would drop (#133)");
-                }
-            }
-        }
     }
 
     private static String rootMessage(Throwable e) {
@@ -499,8 +444,8 @@ public final class JsonLdMessageLog {
         return message.toString();
     }
 
-    /** Serves remote contexts from a map, after the same JSON-LD 1.1 checks; fetches nothing. */
-    private static final class OfflineLoader extends DocumentLoader {
+    /** Serves remote contexts from a map; fetches nothing. */
+    private static final class OfflineLoader implements DocumentLoader {
         private final Map<String, String> contexts;
 
         OfflineLoader(Map<String, String> contexts) {
@@ -508,18 +453,15 @@ public final class JsonLdMessageLog {
         }
 
         @Override
-        public RemoteDocument loadDocument(String url) throws JsonLdError {
-            String json = contexts.get(url);
+        public Document loadDocument(URI url, DocumentLoaderOptions options) throws JsonLdError {
+            String json = contexts.get(url.toString());
             if (json == null) {
-                throw new JsonLdError(JsonLdError.Error.LOADING_REMOTE_CONTEXT_FAILED,
+                throw new JsonLdError(JsonLdErrorCode.LOADING_REMOTE_CONTEXT_FAILED,
                         url + " is not among the contexts provided; remote contexts are not fetched");
             }
-            try {
-                refuseJsonLd11(JSON.readTree(json), "the context " + url);
-                return new RemoteDocument(url, JsonUtils.fromString(json));
-            } catch (IOException e) {
-                throw new JsonLdError(JsonLdError.Error.LOADING_DOCUMENT_FAILED, url + ": " + e.getMessage());
-            }
+            JsonDocument document = JsonDocument.of(new StringReader(json));
+            document.setDocumentUrl(url);
+            return document;
         }
     }
 }

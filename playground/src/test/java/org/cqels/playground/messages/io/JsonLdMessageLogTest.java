@@ -104,22 +104,103 @@ class JsonLdMessageLogTest {
     }
 
     @Test
-    void jsonLd11FeaturesAreRefusedNotDropped() {
+    void jsonLd11FeaturesAreRead() {
+        Map<String, List<String>> objects = new java.util.LinkedHashMap<>();
+        objects.put("{\"@context\":{\"@version\":1.1},\"@id\":\"http://e/s\",\"http://e/p\":\"v\"}", List.of("v"));
+        objects.put("{\"@id\":\"http://e/s\",\"@included\":[{\"@id\":\"http://e/t\",\"http://e/p\":\"v\"}]}", List.of("v"));
+        objects.put("{\"@context\":{\"t\":{\"@id\":\"http://e/t\",\"@context\":{\"q\":\"http://e/q\"}}},"
+                + "\"@id\":\"http://e/s\",\"t\":{\"@id\":\"http://e/o\",\"q\":\"v\"}}", List.of("http://e/o", "v"));
+        objects.put("{\"@context\":{\"n\":\"@nest\",\"p\":\"http://e/p\"},\"@id\":\"http://e/s\",\"n\":{\"p\":\"v\"}}",
+                List.of("v"));
+        objects.put("{\"@context\":{\"t\":{\"@id\":\"http://e/t\",\"@container\":\"@index\",\"@index\":\"http://e/i\"}},"
+                + "\"@id\":\"http://e/s\",\"t\":{\"k\":{\"@id\":\"http://e/o\"}}}", List.of("http://e/o", "k"));
+        objects.forEach((line, expected) -> assertEquals(expected, nd(line + "\n").get(0).stream()
+                .map(st -> st.getObject().stringValue()).sorted().toList(), line));
+        // the same holds in a remote context
+        Map<String, String> scoped = Map.of("http://e/ctx",
+                "{\"@context\":{\"t\":{\"@id\":\"http://e/t\",\"@context\":{\"q\":\"http://e/q\"}}}}");
+        assertEquals(List.of(2), sizes(JsonLdMessageLog.parseNdjson(
+                "{\"@context\":\"http://e/ctx\"}\n{\"@id\":\"http://e/s\",\"t\":{\"q\":\"v\"}}\n", BASE, scoped)));
+    }
+
+    @Test
+    void whatRdf4jWouldDropIsRefused() {
         for (String line : List.of(
                 "{\"@id\":\"http://e/s\",\"http://e/p\":{\"@value\":\"v\",\"@language\":\"ar\",\"@direction\":\"rtl\"}}",
-                "{\"@context\":{\"@version\":1.1},\"@id\":\"http://e/s\",\"http://e/p\":\"v\"}",
-                "{\"@id\":\"http://e/s\",\"@included\":[{\"@id\":\"http://e/t\",\"http://e/p\":\"v\"}]}",
-                "{\"@context\":{\"t\":{\"@id\":\"http://e/t\",\"@context\":{\"q\":\"http://e/q\"}}},"
-                        + "\"@id\":\"http://e/s\",\"t\":{\"@id\":\"http://e/o\",\"q\":\"v\"}}")) {
+                "{\"@context\":{\"@direction\":\"rtl\"},\"@id\":\"http://e/s\",\"http://e/p\":\"v\"}",
+                "{\"@context\":{\"d\":\"@direction\"},\"@id\":\"http://e/s\",\"http://e/p\":{\"@value\":\"v\",\"d\":\"rtl\"}}",
+                "{\"@context\":{\"d\":{\"@id\":\"@direction\"}},\"@id\":\"http://e/s\",\"http://e/p\":{\"@value\":\"v\",\"d\":\"rtl\"}}")) {
             IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> nd(line + "\n"), line);
             assertTrue(e.getMessage().contains("#133"), e.getMessage());
         }
-        // the same checks apply to a remote context
-        Map<String, String> scoped = Map.of("http://e/ctx",
-                "{\"@context\":{\"t\":{\"@id\":\"http://e/t\",\"@context\":{\"q\":\"http://e/q\"}}}}");
-        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> JsonLdMessageLog.parseNdjson(
-                "{\"@context\":\"http://e/ctx\"}\n{\"@id\":\"http://e/s\",\"t\":{\"q\":\"v\"}}\n", BASE, scoped));
-        assertTrue(e.getMessage().contains("#133"), e.getMessage());
+        // as a value, "@direction" is only text
+        assertEquals(List.of(1), sizes(nd("{\"@id\":\"http://e/s\",\"http://e/p\":\"@direction\"}\n")));
+        Map<String, String> directed = Map.of("http://e/ctx", "{\"@context\":{\"@direction\":\"rtl\"}}");
+        assertThrows(IllegalArgumentException.class, () -> JsonLdMessageLog.parseNdjson(
+                "{\"@context\":\"http://e/ctx\"}\n{\"@id\":\"http://e/s\",\"http://e/p\":\"v\"}\n", BASE, directed));
+        // RDF4J's default drops this value with a log line
+        assertThrows(IllegalArgumentException.class, () -> nd(
+                "{\"@id\":\"http://e/s\",\"http://e/p\":{\"@value\":\"v\",\"@language\":\"not a tag\"}}\n"));
+    }
+
+    /** The processor resolves such a reference to the base IRI itself, wherever it stands. */
+    @Test
+    void aReferenceThatWouldCollapseToTheBaseIsRefused() {
+        for (String line : List.of(
+                "{'@id':'s t','http://e/p':1}", "{'@id':'sensor[1]','http://e/p':1}", "{'@id':'a%zz','http://e/p':1}",
+                "{'@id':'1:x','http://e/p':1}", "{'@id':'http://e/s','@type':['a b']}",
+                "{'@context':{'id':'@id'},'id':'s t','http://e/p':1}",
+                "{'@context':{'q':{'@id':'http://e/q','@type':'@id'}},'@id':'http://e/s','q':'s t'}",
+                "{'@context':{'m':{'@id':'http://e/m','@container':'@id'}},'@id':'http://e/s','m':{'s t':{'http://e/p':1}}}",
+                "{'@context':{'m':{'@id':'http://e/m','@container':'@id'}},'@id':'http://e/s',"
+                        + "'m':{'':{'http://e/q':{'@id':'s t'}},'#':{}}}",
+                "{'@context':{'@base':'http://o/b/'},'@id':'s t','http://e/p':1}",
+                "{'@context':{'@base':'sub/'},'@id':'','http://e/q':{'@id':'s t'}}")) {
+            assertThrows(IllegalArgumentException.class, () -> nd(line.replace('\'', '"') + "\n"), line);
+        }
+        // these name the base, or a document beside it, on purpose
+        Map<String, String> subjects = new java.util.LinkedHashMap<>();
+        subjects.put("{'@id':'','http://e/p':'a text'}", BASE);
+        subjects.put("{'@id':'" + BASE + "','http://e/p':'a text'}", BASE);
+        subjects.put("{'@context':{'@base':'http://o/b/'},'@id':'','http://e/p':'s t'}", "http://o/b/");
+        subjects.put("{'@context':{'m':{'@reverse':'http://e/m','@container':'@index'},'g':{'@id':'http://e/g',"
+                + "'@container':'@id'}},'g':{'':{'http://e/p':1}},'@id':'" + BASE + "'}", BASE);
+        subjects.put("{'@context':{'@base':'http://o/b/','@vocab':''},'@id':'x','p':1}", "http://o/b/x");
+        subjects.forEach((line, subject) -> assertEquals(subject,
+                nd(line.replace('\'', '"') + "\n").get(0).get(0).getSubject().stringValue(), line));
+    }
+
+    /** {@code "@base": null} says to resolve nothing, so the log's base must not be used. */
+    @Test
+    void aNullBaseIsNotReplacedByTheLogsBase() {
+        String line = "{'@context':{'@base':null},'@id':'%s','http://e/p':'v'}\n".replace('\'', '"');
+        assertThrows(IllegalArgumentException.class, () -> nd(line.formatted("s")));
+        assertEquals(List.of(1), sizes(nd(line.formatted("http://e/s"))));
+    }
+
+    @Test
+    void jsonLiteralsKeepTheirContentOrAreRefused() {
+        String json = "{'@context':{'j':{'@id':'http://e/j','@type':'@json'}},'@id':'http://e/s','j':%s}\n".replace('\'', '"');
+        String opaque = "{\"@direction\":\"ltr\",\"@id\":\"s t\",\"x\":1.5}";
+        assertEquals(opaque, nd(json.formatted(opaque)).get(0).get(0).getObject().stringValue());
+        for (String number : List.of("1.5e21", "1.5e-7", "123456789012345678901234567890", "1e400")) {
+            assertThrows(IllegalArgumentException.class, () -> nd(json.formatted("[" + number + "]")), number);
+        }
+    }
+
+    @Test
+    void aNumberTypedDecimalOrIntegerKeepsAValidForm() {
+        Map<String, String> forms = Map.of("21.5,decimal", "21.5", "1.0,decimal", "1", "-0.00025,decimal", "-0.00025",
+                "123456789012345678901234567890,integer", "123456789012345678901234567890", "21.5,double", "2.15E1");
+        forms.forEach((in, form) -> assertEquals(form, nd("{\"@id\":\"http://e/s\",\"http://e/p\":{\"@value\":"
+                + in.split(",")[0] + ",\"@type\":\"http://www.w3.org/2001/XMLSchema#" + in.split(",")[1] + "\"}}\n")
+                .get(0).get(0).getObject().stringValue(), in));
+    }
+
+    @Test
+    void aGraphWithNoTripleIsAnEmptyMessage() {
+        assertEquals(List.of(0, 0, 0), sizes(nd("{\"@graph\":{\"@id\":\"http://e/a\"}}\n{\"@graph\":{}}\n"
+                + "{\"@context\":{\"p\":\"http://e/p\"}}\n{\"@graph\":{\"@id\":\"http://e/a\"}}\n")));
     }
 
     @Test
@@ -267,16 +348,10 @@ class JsonLdMessageLogTest {
     void numbersBeyondDoubleAreRefusedNotTurnedIntoStrings() {
         assertThrows(IllegalArgumentException.class, () -> nd("{\"@id\":\"http://e/s\",\"http://e/p\":1e400}\n"));
         assertThrows(IllegalArgumentException.class, () -> nd("{\"@id\":\"http://e/s\",\"http://e/p\":-1e400}\n"));
-        Statement st = nd("{\"@id\":\"http://e/s\",\"http://e/p\":1.5e2}\n").get(0).get(0);
+        String big = "1" + "0".repeat(400);
+        assertThrows(IllegalArgumentException.class, () -> nd("{\"@id\":\"http://e/s\",\"http://e/p\":" + big + "}\n"));
+        Statement st = nd("{\"@id\":\"http://e/s\",\"http://e/p\":1.5}\n").get(0).get(0);
         assertEquals(XSD.DOUBLE, ((org.eclipse.rdf4j.model.Literal) st.getObject()).getDatatype());
-    }
-
-    @Test
-    void aPropertyValuedIndexIsRefused() {
-        String line = "{\"@context\":{\"t\":{\"@id\":\"http://e/t\",\"@container\":\"@index\",\"@index\":\"http://e/i\"}},"
-                + "\"@id\":\"http://e/s\",\"t\":{\"k\":{\"@id\":\"http://e/o\"}}}\n";
-        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> nd(line));
-        assertTrue(e.getMessage().contains("#133"), e.getMessage());
     }
 
     @Test
@@ -296,9 +371,8 @@ class JsonLdMessageLogTest {
 
     @Test
     void numbersAreTypedAsDirectRdf4jTypesThem() throws Exception {
-        String big = "1" + "0".repeat(400);
         for (String n : List.of("1.0", "0.0", "-0.0", "2.0", "-3.0", "1e2", "1.5e2", "10.0", "9007199254740993.0",
-                "1.000000000000000000001", "123456789012345678901234567890", big)) {
+                "1.000000000000000000001", "1e20", "1e21", "123456789012345678901234567890")) {
             String line = "{\"@id\":\"http://e/s\",\"http://e/p\":" + n + "}";
             List<Statement> ours = nd(line + "\n").get(0);
             Model direct = Rio.parse(new StringReader(line), BASE, RDFFormat.JSONLD);

@@ -23,7 +23,7 @@ final class MessageProbes {
     }
 
     /**
-     * #126: "rejected" when the codec fails on two triples split by {@code MESSAGE # c} with the
+     * #126, fixed since 2.0.0-alpha.24: "rejected" when the codec fails on two triples split by {@code MESSAGE # c} with the
      * documented parse error, else how many messages it read. The same document without the comment
      * is the control: it must read as 2 messages, or the verdict means nothing.
      */
@@ -45,13 +45,13 @@ final class MessageProbes {
         }
     }
 
-    /** #126: the message sizes the codec reads from one triple, MESSAGE, then a comment-only line. */
+    /** #126, fixed since 2.0.0-alpha.24: the message sizes the codec reads from one triple, MESSAGE, then a comment-only line. */
     static String codecCommentAfterLastDelimiter() {
         return RdfMessageCodec.parseNQuads(MSG_V + MSG_T + "MESSAGE\n# tail\n").stream()
                 .map(List::size).toList().toString();
     }
 
-    /** #126: the message sizes read back after writing [one triple, empty]. */
+    /** #126, fixed since 2.0.0-alpha.24: the message sizes read back after writing [one triple, empty]. */
     static String codecTrailingEmptyMessage() {
         Statement t = VF.createStatement(iri("s"), iri("p"), VF.createLiteral("1"));
         List<List<Statement>> back = RdfMessageCodec.parseNQuads(

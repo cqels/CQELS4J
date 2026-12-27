@@ -16,14 +16,14 @@
         <maven.compiler.release>17</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <!-- Bump to the latest published CQELS release as new versions ship. -->
-        <cqels.version>2.0.0-alpha.23</cqels.version>
+        <cqels.version>2.0.0-alpha.24</cqels.version>
         <!-- Default example for `mvn exec:java`; override with -Dexec.mainClass=... -->
         <exec.mainClass>org.cqels.playground.basics.HelloCqels</exec.mainClass>
     </properties>
 
     <dependencyManagement>
         <dependencies>
-            <!-- rdf4j-rio-jsonld 4.3.8 asks for jackson-core 2.13.5, which Maven would pick over the
+            <!-- rdf4j-rio-jsonld 5.3.3 asks for jackson-core 2.21.0, which Maven would pick over the
                  engine's 2.18.12 (nearer in the tree) and so break jackson-databind 2.18.12. -->
             <dependency>
                 <groupId>com.fasterxml.jackson.core</groupId>
@@ -86,19 +86,16 @@
              and surefire versions as sparql-endpoint. -->
         <!-- RDF Message Log readers/writers (org.cqels.playground.messages.io): the NDJSON-LD,
              YAML-LD and RDF/XML message logs. Same RDF4J version as the engine. snakeyaml-engine reads YAML 1.2 with
-             its Core schema, so `yes` stays a string (Jackson's YAML reader makes it true).
-             rdf4j-rio-jsonld excludes some httpcomponents artifacts that jsonld-java brought in
-             (fluent-hc, httpmime, httpcore-nio and the OSGi bundles); nothing on the classpath
-             uses them. -->
+             its Core schema, so `yes` stays a string (Jackson's YAML reader makes it true). -->
         <dependency>
             <groupId>org.eclipse.rdf4j</groupId>
             <artifactId>rdf4j-rio-jsonld</artifactId>
-            <version>4.3.8</version>
+            <version>5.3.3</version>
         </dependency>
         <dependency>
             <groupId>org.eclipse.rdf4j</groupId>
             <artifactId>rdf4j-rio-rdfxml</artifactId>
-            <version>4.3.8</version>
+            <version>5.3.3</version>
         </dependency>
         <dependency>
             <groupId>org.snakeyaml</groupId>

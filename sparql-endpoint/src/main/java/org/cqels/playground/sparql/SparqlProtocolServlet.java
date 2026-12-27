@@ -83,7 +83,7 @@ import java.util.function.Supplier;
  * (result-writer registries, Rio, the query API) behind a plain {@code jakarta.servlet}. It is
  * not RDF4J Server: no repository management, no transactions, no Workbench. The only code that
  * duplicates RDF4J is this adapter from HTTP to the query API, which RDF4J ships only as a
- * Spring MVC controller on {@code javax.servlet} (4.3.8) and which therefore cannot be mounted
+ * Spring MVC controller on {@code javax.servlet} (4.3.8 and 5.3.3) and which therefore cannot be mounted
  * in the {@code jakarta} Jetty that {@code cqels-mcp} embeds.
  *
  * <p><strong>Why it takes a {@code Supplier<Repository>} and not a store path.</strong> A
@@ -146,12 +146,12 @@ import java.util.function.Supplier;
  * that graph in the repository is rolled back with a 403, whatever syntax put it there.
  *
  * <p><strong>Why there are query slots.</strong> {@code setMaxExecutionTime} is checked by RDF4J
- * at operator boundaries. Measured on 4.3.8's memory store with a 1-second limit over 300
- * triples: a streaming 4-way cross product and an {@code ORDER BY} over it stop within 1.1 s, a
- * {@code COUNT} over a 3-way cross product stops after 3 s, and a {@code COUNT} over the 4-way
- * cross product does not stop at all — not for the limit, not when the connection is closed from
- * another thread, not when its thread is interrupted. Such a query holds its thread until it
- * finishes. The slots bound how many can; the rest are told to retry, and {@code /health}
+ * at operator boundaries. Measured on RDF4J 5.3.3's memory store with a 1-second limit over 300
+ * triples, a streaming 4-way cross product, an {@code ORDER BY} over it and a {@code COUNT} over
+ * a 3-way or 4-way one all stop after 1.0 s. On RDF4J 4.3.8 the 4-way {@code COUNT} did not stop
+ * at all — not for the limit, not when the connection was closed from another thread, not when
+ * its thread was interrupted — and an operator that does not check the limit would still hold its
+ * thread until it finishes. The slots bound how many can; the rest are told to retry, and {@code /health}
  * stays reachable because it needs no slot.
  */
 public final class SparqlProtocolServlet extends HttpServlet {
@@ -1050,7 +1050,7 @@ public final class SparqlProtocolServlet extends HttpServlet {
                 return false;
             }
             // The engine sees the change on its next element: it listens to its own Sail for
-            // lookup-cache invalidation (measured on 2.0.0-alpha.23, even under FROM <g> CACHE 5m).
+            // lookup-cache invalidation (measured on 2.0.0-alpha.24, even under FROM <g> CACHE 5m).
             commitGate.readLock().lock();
             try {
                 if (!Long.valueOf(generation.get()).equals(req.getAttribute(GENERATION))) {
@@ -1151,11 +1151,24 @@ public final class SparqlProtocolServlet extends HttpServlet {
                     inserter.enforceContext(graph);
                 }
                 for (int i = 0; i < parts.size(); i++) {
-                    org.eclipse.rdf4j.rio.RDFParser parser = org.eclipse.rdf4j.rio.Rio.createParser(formats.get(i));
+                    RDFFormat format = formats.get(i);
+                    byte[] bytes = parts.get(i).bytes();
+                    String base = fetched.uri().toString();
+                    if (format.equals(RDFFormat.JSONLD) || format.equals(RDFFormat.NDJSONLD)) {
+                        try {
+                            bytes = expandJsonLd(bytes, format.equals(RDFFormat.NDJSONLD),
+                                    base, contexts);
+                        } catch (IOException e) {
+                            throw new java.io.UncheckedIOException(e);
+                        }
+                        format = RDFFormat.JSONLD;
+                        base = "";                                  // resolved already
+                    }
+                    org.eclipse.rdf4j.rio.RDFParser parser = org.eclipse.rdf4j.rio.Rio.createParser(format);
                     restrict(parser.getParserConfig(), contexts);
                     parser.setRDFHandler(inserter);
                     try {
-                        parser.parse(new java.io.ByteArrayInputStream(parts.get(i).bytes()), fetched.uri().toString());
+                        parser.parse(new java.io.ByteArrayInputStream(bytes), base);
                     } catch (IOException e) {
                         throw new java.io.UncheckedIOException(e);
                     }
@@ -1187,15 +1200,44 @@ public final class SparqlProtocolServlet extends HttpServlet {
     private static final String RDF_ACCEPT = String.join(", ", RDFFormat.getAcceptParams(
             org.eclipse.rdf4j.rio.RDFParserRegistry.getInstance().getKeys(), false, null));
 
+    private static final com.fasterxml.jackson.databind.json.JsonMapper JSON_LD =
+            com.fasterxml.jackson.databind.json.JsonMapper.builder(com.fasterxml.jackson.core.JsonFactory.builder()
+                            // maxBufferedBytes bounds the source already
+                            .streamReadConstraints(com.fasterxml.jackson.core.StreamReadConstraints.builder()
+                                    .maxStringLength(Integer.MAX_VALUE).build()).build())
+                    .enable(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+                    .enable(com.fasterxml.jackson.databind.DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
+                    .build();
+
+    /**
+     * A JSON-LD source in expanded form, after {@link JsonLdExpansion}'s checks. The lines of an
+     * NDJSON-LD source become one document: RDF4J's own parser shares blank nodes across them too.
+     */
+    private static byte[] expandJsonLd(byte[] bytes, boolean lines, String base, ContextLoader contexts)
+            throws IOException {
+        var all = JSON_LD.createArrayNode();
+        if (lines) {
+            String text = new String(bytes, StandardCharsets.UTF_8);
+            for (String line : (text.startsWith("\uFEFF") ? text.substring(1) : text).split("\r\n|\n|\r")) {
+                if (!line.isBlank()) {
+                    all.addAll(JsonLdExpansion.expand(JSON_LD.readTree(line), base, contexts, JSON_LD));
+                }
+            }
+        } else {
+            all = JsonLdExpansion.expand(JSON_LD.readTree(bytes), base, contexts, JSON_LD);
+        }
+        return JSON_LD.writeValueAsBytes(all);
+    }
+
     /**
      * What a LOAD's parser may reach beyond the bytes it was given — nothing but what
      * {@link #fetch} allows. Found in co-review of #123: a JSON-LD document's {@code @context}
-     * URL is fetched by jsonld-java's own loader, which read {@code file:///…} and waited past
-     * the deadline. RDF/XML and TriX get no doctype and no external entities, so an entity
-     * naming a local file cannot pull it in either.
+     * URL is fetched by the JSON-LD processor's own loader, which (jsonld-java, RDF4J 4.3.8) read
+     * {@code file:///…} and waited past the deadline. RDF/XML and TriX get no
+     * doctype and no external entities, so an entity naming a local file cannot pull it in either.
      */
     private static void restrict(org.eclipse.rdf4j.rio.ParserConfig config, ContextLoader contexts) {
-        config.set(org.eclipse.rdf4j.rio.helpers.JSONLDSettings.DOCUMENT_LOADER, contexts);
+        config.set(org.eclipse.rdf4j.rio.jsonld.JSONLDSettings.DOCUMENT_LOADER, contexts);
         config.set(org.eclipse.rdf4j.rio.helpers.XMLParserSettings.SECURE_PROCESSING, true);
         config.set(org.eclipse.rdf4j.rio.helpers.XMLParserSettings.DISALLOW_DOCTYPE_DECL, true);
         config.set(org.eclipse.rdf4j.rio.helpers.XMLParserSettings.LOAD_EXTERNAL_DTD, false);
@@ -1204,7 +1246,7 @@ public final class SparqlProtocolServlet extends HttpServlet {
     }
 
     /** Remote JSON-LD contexts, fetched like the LOAD source: http(s) only, capped, within the same deadline. */
-    private final class ContextLoader extends com.github.jsonldjava.core.DocumentLoader {
+    private final class ContextLoader implements no.hasmac.jsonld.loader.DocumentLoader {
         private final long deadline;
         volatile boolean timedOut;
         /** A context, or its alternate, that the federation destinations do not admit. */
@@ -1217,17 +1259,18 @@ public final class SparqlProtocolServlet extends HttpServlet {
         }
 
         @Override
-        public com.github.jsonldjava.core.RemoteDocument loadDocument(String url)
-                throws com.github.jsonldjava.core.JsonLdError {
-            var refused = com.github.jsonldjava.core.JsonLdError.Error.LOADING_REMOTE_CONTEXT_FAILED;
-            String lower = url == null ? "" : url.toLowerCase(Locale.ROOT);
+        public no.hasmac.jsonld.document.Document loadDocument(java.net.URI uri,
+                no.hasmac.jsonld.loader.DocumentLoaderOptions options) throws no.hasmac.jsonld.JsonLdError {
+            var refused = no.hasmac.jsonld.JsonLdErrorCode.LOADING_REMOTE_CONTEXT_FAILED;
+            String url = String.valueOf(uri);
+            String lower = url.toLowerCase(Locale.ROOT);
             if (!lower.startsWith("http://") && !lower.startsWith("https://")) {
-                throw new com.github.jsonldjava.core.JsonLdError(refused, "only http and https contexts: " + url);
+                throw new no.hasmac.jsonld.JsonLdError(refused, "only http and https contexts: " + url);
             }
             try {
                 var fetched = fetch(url, "application/ld+json, application/json;q=0.9", deadline);
                 if (fetched.statusCode() / 100 != 2) {
-                    throw new com.github.jsonldjava.core.JsonLdError(refused, url + " answered HTTP " + fetched.statusCode());
+                    throw new no.hasmac.jsonld.JsonLdError(refused, url + " answered HTTP " + fetched.statusCode());
                 }
                 // A context page that is not JSON may point at its JSON-LD with
                 // Link: <…>; rel="alternate"; type="application/ld+json" (JSON-LD 1.1 §9.4.4),
@@ -1246,27 +1289,28 @@ public final class SparqlProtocolServlet extends HttpServlet {
                         String next = fetched.uri().resolve(alternate.get()).toString();
                         String lowerNext = next.toLowerCase(Locale.ROOT);
                         if (!lowerNext.startsWith("http://") && !lowerNext.startsWith("https://")) {
-                            throw new com.github.jsonldjava.core.JsonLdError(refused, "only http and https contexts: " + next);
+                            throw new no.hasmac.jsonld.JsonLdError(refused, "only http and https contexts: " + next);
                         }
                         fetched = fetch(next, "application/ld+json, application/json;q=0.9", deadline);
                         if (fetched.statusCode() / 100 != 2) {
-                            throw new com.github.jsonldjava.core.JsonLdError(refused, next + " answered HTTP " + fetched.statusCode());
+                            throw new no.hasmac.jsonld.JsonLdError(refused, next + " answered HTTP " + fetched.statusCode());
                         }
                     }
                 }
-                return new com.github.jsonldjava.core.RemoteDocument(url,
-                        com.github.jsonldjava.utils.JsonUtils.fromInputStream(new java.io.ByteArrayInputStream(decoded(fetched))));
+                var document = no.hasmac.jsonld.document.JsonDocument.of(new java.io.ByteArrayInputStream(decoded(fetched)));
+                document.setDocumentUrl(fetched.uri());     // where a redirect or an alternate led
+                return document;
             } catch (java.util.concurrent.TimeoutException e) {
                 timedOut = true;
-                throw new com.github.jsonldjava.core.JsonLdError(refused, url + " did not answer in time");
+                throw new no.hasmac.jsonld.JsonLdError(refused, url + " did not answer in time");
             } catch (DestinationRefused e) {
                 this.refused = e;
-                throw new com.github.jsonldjava.core.JsonLdError(refused, e.getMessage());
+                throw new no.hasmac.jsonld.JsonLdError(refused, e.getMessage());
             } catch (Stopping e) {
                 stopping = true;
-                throw new com.github.jsonldjava.core.JsonLdError(refused, e.getMessage());
+                throw new no.hasmac.jsonld.JsonLdError(refused, e.getMessage());
             } catch (IOException | IllegalArgumentException e) {
-                throw new com.github.jsonldjava.core.JsonLdError(refused, url + ": " + e.getMessage());
+                throw new no.hasmac.jsonld.JsonLdError(refused, url + ": " + e.getMessage());
             }
         }
     }

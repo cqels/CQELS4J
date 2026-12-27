@@ -9,7 +9,7 @@ import static org.cqels.playground.probe.ProbeSupport.*;
  * <p><strong>Why this exists.</strong> `scripts/ci/version-truth-gate.sh` was written because a claim
  * in the prose can go stale without anything failing to compile. Capability claims are the same
  * hazard one category over. The examples, `playground/README.md`, `CQELS-QL_SPEC.md` §6/§9 and
- * `CDSP_MAPPING.md` all carry statements of the form "X does not work on 2.0.0-alpha.23, work around
+ * `CDSP_MAPPING.md` all carry statements of the form "X does not work on 2.0.0-alpha.24, work around
  * it like this". Every one of those becomes <em>false</em> the day the engine is fixed, and nothing
  * would notice: the workarounds keep working, so the build stays green while the documentation
  * quietly starts lying — and readers keep applying workarounds they no longer need.
@@ -64,15 +64,6 @@ public class CapabilityProbe {
         knownBug("#117 = treats \"cat\"@en and \"cat\"@fr as equal (a language tag is ignored)",
                 QueryProbes.languageTaggedEquality(), "equal", "not equal",
                 "CQELS-QL_SPEC.md §9 FILTER entry, GETTING_STARTED.md limitations table");
-        knownBug("#126 RdfMessageCodec rejects MESSAGE followed by a comment on the same line",
-                MessageProbes.codecMessageWithComment(), "rejected", "2 messages",
-                "RdfMessageLog.java (MESSAGE_WITH_COMMENT workaround and Javadoc), RDF_MESSAGES_MAPPING.md §3");
-        knownBug("#126 RdfMessageCodec opens an empty message for a comment-only line after the last MESSAGE",
-                MessageProbes.codecCommentAfterLastDelimiter(), "[1, 0]", "[1]",
-                "RdfMessageLog.java (COMMENT_ONLY_LINE workaround and Javadoc), RDF_MESSAGES_MAPPING.md §3");
-        knownBug("#126 RdfMessageCodec.writeNQuads drops a trailing empty message on re-reading",
-                MessageProbes.codecTrailingEmptyMessage(), "[1]", "[1, 0]",
-                "RdfMessageLog.java (writeNQuads workaround and Javadoc), RDF_MESSAGES_MAPPING.md §3");
         knownBug("#133 the engine's Turtle parser reads << s p o >> as an RDF-star quoted triple, not an RDF 1.2 reifier",
                 MessageProbes.turtleReifiedTriple(), "quoted triple", "reifier",
                 "RdfMessageLog.java (#133 refusal of <<), RDF_MESSAGES_MAPPING.md §3 and §6");
@@ -119,6 +110,14 @@ public class CapabilityProbe {
                 "1 row".equals(StaticJoinProbes.unionWithUnprojectedJoinVariable()));
         capability("#133 RdfMessageCodec writes and reads an RDF 1.2 triple term in N-Quads (fixed since alpha.23)",
                 MessageProbes.codecTripleTermRoundTrips() && "1 triple term".equals(MessageProbes.codecTripleTerm()));
+        capability("#126 RdfMessageCodec reads MESSAGE followed by a comment on the same line (fixed since alpha.24)",
+                "2 messages".equals(MessageProbes.codecMessageWithComment()));
+        capability("#126 RdfMessageCodec opens no message for a comment-only line after the last MESSAGE (fixed since alpha.24)",
+                "[1]".equals(MessageProbes.codecCommentAfterLastDelimiter()));
+        capability("#126 RdfMessageCodec.writeNQuads keeps a trailing empty message (fixed since alpha.24)",
+                "[1, 0]".equals(MessageProbes.codecTrailingEmptyMessage()));
+        capability("#87 a single-pattern CEP event fires on an element pushed as a collection (fixed since alpha.24)",
+                CepProbes.singlePatternEventFiresOnCollection());
         capability("#125 GRAPH inside a STREAM block reads a pushed quad's graph name (fixed since alpha.23)",
                 MessageProbes.graphInsideStreamReadsGraphName());
         capability("stream-static enrichment binds static variables", StaticJoinProbes.staticEnrichmentBinds());
