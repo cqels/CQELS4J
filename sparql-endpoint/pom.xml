@@ -108,6 +108,20 @@
             <groupId>org.eclipse.rdf4j</groupId>
             <artifactId>rdf4j-sail-nativerdf</artifactId>
             <version>${rdf4j.version}</version>
+            <exclusions>
+                <!-- RDF4J 5's rdf4j-collection-factory-mapdb3 brings org.lz4:lz4-java 1.8.0, which has
+                     High CVEs. The maintained fork at.yawk.lz4:lz4-java (same net.jpountz packages)
+                     replaces it, as cqels-mcp does upstream (2.0.0-alpha.24 upgrade notes). -->
+                <exclusion>
+                    <groupId>org.lz4</groupId>
+                    <artifactId>lz4-java</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
+            <groupId>at.yawk.lz4</groupId>
+            <artifactId>lz4-java</artifactId>
+            <version>1.11.4</version>
         </dependency>
 
         <!-- Logs to stderr; stdout carries only the one "listening on" line that scripts parse. -->

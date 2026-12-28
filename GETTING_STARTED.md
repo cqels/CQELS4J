@@ -128,7 +128,9 @@ inference), `cqels-shacl` (validation), `cqels-geo` (GeoSPARQL), `cqels-asp`
 backends, over `cqels-storage-spi`), `cqels-functions-ext`
 (user-defined SPARQL functions by IRI — e.g. `urn:cqels:fn:haversine`,
 `urn:cqels:fn:levenshtein` — self-registering via ServiceLoader). The RocksDB and IoTDB-session
-backends are not published at this version, so they cannot be added as dependencies.
+backends are not published at this version, so they cannot be added as dependencies. Since
+`2.0.0-alpha.24`, `cqels-engine` brings `cqels-fed` (SPARQL `SERVICE` federation) with it; a build
+that excludes transitive dependencies or pins each artifact itself must add it at the same version.
 
 ---
 
@@ -204,6 +206,15 @@ fault.
 | `=` / `!=` between language-tagged literals ([#117](https://github.com/cqels/CQELS4J/issues/117)) | The tag is ignored: `"cat"@en = "cat"@fr` holds, and `!=` does not | Use `sameTerm`, or add `LANG(?x) = "fr"` — see `CQELS-QL_SPEC.md` §9 |
 | A triple in `FILTER NOT EXISTS`, `FILTER EXISTS` or `OPTIONAL` whose subject is a variable not yet bound there ([#86](https://github.com/cqels/CQELS4J/issues/86)) | The triple never matches, even when the store holds the data: `FILTER NOT EXISTS { ?b ex:stageInstance ?si ; ex:objective ex:breach }` removes nothing, `FILTER EXISTS` keeps nothing, and `OPTIONAL` never binds, so `FILTER(!BOUND(?b))` admits every row | Write the block so each triple's subject is bound by the outer row, a constant, or an earlier triple's object (`?si ex:violation ?b . ?b ex:objective ex:breach`); where the data has no edge in that direction, check in the result listener |
 | `GROUP BY` on a language-tagged or typed literal | Keys are compared by label only: `"cat"@en` and `"cat"@fr` form one group, reported as `"cat"@en` | Add `BIND(LANG(?l) AS ?lang)` (or `DATATYPE`) and `GROUP BY ?l ?lang` |
+
+Since `2.0.0-alpha.24`, two kinds of query that used to answer quietly wrong fail visibly instead,
+so they are not in the table. A CEP query whose `WHERE` holds a clause the CEP route does not
+evaluate (`OPTIONAL`, `UNION`, `FILTER NOT EXISTS`, a static pattern, …) is refused at
+registration, where the clause used to be ignored (`CQELS-QL_SPEC.md` §7). And a static store read
+that fails ends the query with the error in the listener's `onError`, where the query used to
+answer with fewer rows (`CQELS-QL_SPEC.md` §6); unregister it (`unregisterQuery`) and register it
+again once the store is readable. The new registration replays the stream's recent elements, so
+expect rows the ended query already delivered to come again.
 
 Since `2.0.0-alpha.23`, three rows that this table carried for alpha.22 are fixed: `AVG` of a
 group in which no row binds the argument is `0`, an aggregate whose argument no solution binds

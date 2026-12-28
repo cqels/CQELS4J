@@ -334,12 +334,38 @@ with a plain static pattern: write the pattern inside `GRAPH <g> { … }`, or de
 **`WITH DEPTH n` is honoured since `2.0.0-alpha.24`.** Before, it was parsed and ignored, and every
 lookup read two hops. It bounds what a lookup reads ahead, not how far a pattern reaches: a chain of
 four static patterns answers the same under `WITH DEPTH 1`, `2` and `3` and with no depth (measured
-on `2.0.0-alpha.24`). According to the release notes, a small depth can lose rows of patterns that
-share variables only with one another (`?x ?p ?y . ?y ?q ?z`), and a large depth reads more on every
-arrival.
+on `2.0.0-alpha.24`), and a large depth reads more on every arrival. A depth changes rows for two
+kinds of pattern. Patterns that share variables only with one another are served by the read-ahead
+alone: beside a lookup over `STREAM S { ?r ex:who ?p } ?p ex:name ?n`, `?x ?q1 ?y . ?y ?q2 ?z` gave
+6 rows with no depth and with `WITH DEPTH 2`, and 4 with `WITH DEPTH 1`. And a pattern on another
+subject whose object is a constant the fallback read cannot use (a literal such as `"open"` or `42`,
+an IRI whose scheme is not `http`, `https` or `urn`, or an unresolved prefixed name) keeps a
+two-hop view with no depth; beyond a written depth it goes to the fallback, where the work guard can
+drop the arrival (or fail the query on the windowed and temporal routes). With
+`-Dcqels.join.crossProductCap=3`, `p ex:knows f1` and eleven `ex:status` values on `f1`,
+`?p ex:knows ?f . ?f ex:status "open"` under `[NOW]` answered `f1` with no depth, with
+`WITH DEPTH 1` or `2` and with `CACHE 5m`, and nothing with `WITH DEPTH 0`: each arrival was
+dropped over the work bound of 6 candidate triples. Drop `WITH DEPTH`, or write two or more, to keep
+the deeper view.
 
 Because the lookup re-reads the static store per element, updates to background facts are reflected on the
 next matching element.
+
+**A failed read ends the query.** Since `2.0.0-alpha.24` a static read that fails ends the query
+with the store's exception, delivered to the listener's `onError`; before, the query answered with
+what it had read so far (upstream #1591). Measured on `2.0.0-alpha.24` with a store whose reads
+were made to fail for one arrival, under `[NOW]` and under `[RANGE 5s]`: the first arrival
+answered, the failing one reached `onError` with `RepositoryException: Unable to get statements
+from Sail`, and a later arrival, with the store readable again, gave no row. The query stays
+registered, ended, until you call `unregisterQuery`: registering it again under the same
+`REGISTER QUERY` name is refused (`Query already registered`), and an unnamed query registers again
+under a new id while the ended one keeps its slot. Unregister it first, then register it again once
+the store is readable. The new registration first replays the elements the stream still holds
+(`cqels.engine.streamReplayLimit`, `cqels.engine.streamReplayMaxBytes`), so rows already delivered
+for them come again, and the arrivals the ended query missed are answered: measured under `[NOW]`
+and `[RANGE 5s]`, after `unregisterQuery` the new query emitted the rows of the four earlier
+arrivals at once (the first already delivered by the ended query, the other three missed by it),
+then the fifth arrival's row live.
 
 **No continuous `SERVICE` yet.** Static patterns are looked up in the engine's own repository only.
 Since `2.0.0-alpha.24` the grammar has `FROM SERVICE <endpoint> CACHE d` (without `CACHE` it is a

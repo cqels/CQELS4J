@@ -118,13 +118,25 @@ All settings are environment variables, named like the MCP server's `CQELS_MCP_H
 | `CQELS_SPARQL_MAX_SERVICE_REQUESTS` | `100` | The most `SERVICE` requests one query or update makes (RDF4J joins in batches of 15 rows); beyond it, `503`. |
 | `CQELS_SPARQL_MAX_SERVICE_BYTES` | `16777216` | The most one query or update reads from `SERVICE` answers in all, decoded, error answers included; beyond it, `502`, and no further request. Each answer is held whole while it is checked, so the heap it takes is a multiple of this (the bytes, a copy, and what parsing builds). |
 | `CQELS_SPARQL_METADATA_ENABLED` | `false` | Serve the engine's streams and status as the read-only graph `cqels://endpoint/metadata`; see *The metadata graph*. |
-| `CQELS_SPARQL_STORE_PATH` | unset | NativeStore directory for a graph that survives restarts; unset = memory store. Since `2.0.0-alpha.24` RDF4J 5.3.3 opens it, an older one without conversion; back that up first. |
+| `CQELS_SPARQL_STORE_PATH` | unset | NativeStore directory for a graph that survives restarts; unset = memory store. Before upgrading, see *A data directory from an earlier build* below. |
 | `CQELS_SPARQL_SEED_FLEET` | `false` | Seed the fleet world. |
 | `CQELS_SPARQL_MAX_THREADS` | `200` | Jetty request threads. Must cover the query slots, the connector's own threads and 4 spares, or start-up is refused: with fewer, requests would queue for a thread before reaching a slot, and neither the immediate `503` nor `/health` would hold. Ignored on virtual threads. |
 | `CQELS_SPARQL_VIRTUAL_THREADS` | `false` | Run requests on virtual threads (JDK 21+ runtime; ignored with a warning otherwise). |
 | `CQELS_SPARQL_SHUTDOWN_SECONDS` | `5` | On stop, requests in progress get this long to finish while new ones are refused; then the rest are cut off, and an update among them that has not committed by the time the endpoint has stopped is rolled back. `0` = cut off at once. See *Operations*. |
 | `CQELS_SPARQL_ACCESS_LOG` | `true` | One stderr line per request: client, method, path **without the query string**, status, bytes, milliseconds. |
 | `CQELS_SPARQL_ALLOW_UNAUTHENTICATED_REMOTE` | `false` | Override the start-up refusal. |
+
+**A data directory from an earlier build.** Since `2.0.0-alpha.24` the endpoint runs on RDF4J
+5.3.3. A `CQELS_SPARQL_STORE_PATH` directory written by an earlier build (RDF4J 4.3.8) opens
+without a conversion step, and on its first open RDF4J 5.3.3 adds a `value-store-wal` directory
+and a `triples-alloc-rebuilt` marker. **Back the directory up first**, as RDF4J's release notes
+for 5.3.3 advise. Measured with this endpoint: 25,000 statements written by the alpha.23
+build, stopped with SIGTERM, read back the same (count, sum and graphs) on `2.0.0-alpha.24`;
+after that build had added 3,000 and deleted one, the alpha.23 build read back all
+27,999. A directory left without a normal close (a crash, or `kill -9`) was not tried. With a NativeStore the engine also
+logs one WARN at start-up (new in `2.0.0-alpha.24`): static reads take a connection each, with no
+read unit. It concerns continuous queries that join against the store, which the standalone
+launcher does not register.
 
 ## Protocol
 
@@ -354,20 +366,32 @@ a query that keeps running. Two routes exist today:
 
 The third route is this servlet **mounted into the MCP server's own Jetty**, so SPARQL and MCP
 share one port, one token and one engine. Since `2.0.0-alpha.23` `cqels-mcp` has the mount point
-(cqels/claude#1387): `CqelsMcpServerConfig.Builder.httpServlet(pathSpec, engine -> servlet)`, or
+(cqels/claude#1387): `CqelsMcpServerConfig.Builder.httpServlet(pathSpec, context -> servlet)`, or
 `httpServletOutsideAccessPolicy` for a servlet that must stay readable under an access policy.
-Measured on `2.0.0-alpha.24`, this servlet mounts unchanged at `/sparql` over
-`engine::getRepository`: `ASK {}` answers `401` without the MCP token and `200` with it. The MCP
-token, Origin/Host allow-lists and body cap apply to the mount; MCP sessions and the 30 s client
-query limit do not, and a plain mount answers `403` while an access policy is active. This module
+Since `2.0.0-alpha.24` the factory receives a `CqelsMcpServerConfig.MountContext` instead of the
+engine (cqels/claude#1560): its `getRepository()` is the server's store with writes to the reserved
+graphs refused (the access policy, annotation, procedure, decision, episodic and inferred graphs
+the MCP tools own), and `getEngine()` is the engine, whose own repository does not refuse them.
+Measured on `2.0.0-alpha.24`, this servlet mounts unchanged at `/sparql`: a factory written
+`engine -> new SparqlProtocolServlet(engine::getRepository, options)` still compiles, its
+parameter now being the `MountContext`, and `ASK {}` answers `401` without the MCP token and `200`
+with it. With update enabled, an `INSERT DATA` into an ordinary graph answers `204`, and one into
+`<cqels://memory/policy>` answers `500` with the refusal (`A mounted servlet cannot write or clear
+graph …`) and writes nothing. The MCP token, Origin/Host allow-lists and body cap apply to the
+mount; MCP sessions and the 30 s client query limit do not, and a plain mount answers `403` while
+an access policy is active (an `httpServletOutsideAccessPolicy` mount answered `200`). This module
 has no launcher mode that does it yet; under MCP's token there is no separate update token, so
-keep updates off there. The Jetty version here is pinned to the one `cqels-mcp` embeds so the mount
-does not split across two Jettys. Tracking: cqels/CQELS4J#104.
-Mounted there, the servlet cannot federate. Since `2.0.0-alpha.24` the engine's own federation
-runtime answers for `SERVICE`, and refuses an evaluation that did not enter it, which this servlet
-does not do; `limitOutboundRequests` then finds no client to limit and throws. That is safe (nothing
-leaves). The engine that `cqels-mcp` starts is one case, and an engine built with `withMemoryStore()`
-is another.
+keep updates off there. The Jetty version here is pinned to the one `cqels-mcp` embeds (12.0.40 at
+`2.0.0-alpha.24`) so the mount does not split across two Jettys. Tracking: cqels/CQELS4J#104.
+Mounted there, the servlet does not federate. Since `2.0.0-alpha.24` `cqels-mcp` builds its engine
+with `cqels-fed`'s federation runtime, which refuses `SERVICE` per evaluation unless the
+evaluation enters `engine.federation()` with a principal its `FederationSettings` enable
+(cqels/claude#1494). That resolver has no HTTP client for `limitOutboundRequests` to replace, so
+`limitOutboundRequests` refuses on the mount's repository and on the engine's, and a mount with
+federation on answers `SERVICE` with `503` (both measured). Nothing leaves. Federating from this
+servlet beside MCP would mean entering that scope on each request's thread, and having the servlet
+accept cqels-fed's own limits in place of `limitOutboundRequests` (until then it answers `503`).
+This module does neither yet.
 
 A CQELS-QL continuous query cannot use `SERVICE` yet: the clause parses since `2.0.0-alpha.24`, and
 `registerCqelsQuery` refuses a query that has one. Its static patterns are looked up in the
