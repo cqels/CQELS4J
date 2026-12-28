@@ -6,11 +6,12 @@
 # Retry-After header, and with `Retry-After: 0` it spends every attempt within a
 # fraction of a second. The wait has to happen out here.
 #
-# Retried: only what Maven prints when a server refused or broke off. That is "Could not
+# Retried: what Maven prints when a server refused or broke off. That is "Could not
 # transfer artifact", and, when the refused file was a maven-metadata.xml, an error that does
 # not mention the download: a version range with no versions, or a plugin prefix (`mvn
-# dependency:list`) that leads nowhere. A compile error, a failed test or an artifact that
-# does not exist fails at once, as before.
+# dependency:list`) that leads nowhere. A mistyped goal or an unsatisfiable range prints the
+# same, so those fail 90 s late. A compile error, a failed test or an artifact that does not
+# exist fails at once, as before.
 # The output passes through unchanged; notes about a retry go to stderr.
 #
 #   MVN_RETRY_DELAYS  seconds to wait before each further attempt (default "30 60")

@@ -44,7 +44,7 @@ echo "building $IMAGE ..."
 # again ("No versions available" is how Maven reports a refused version list); the Dockerfile's cache mount keeps what did arrive. Maven's reason is printed on failure: `docker build -q` hid it.
 BUILD_LOG=$(mktemp)
 REFUSED='Could not transfer artifact|No versions available for|failed to do request'
-REFUSED="$REFUSED|unexpected status from [A-Z]+ request.*(429|50[0-9])"
+REFUSED="$REFUSED|unexpected status .*: (429|50[0-9])( |$)"
 for delay in 30 60 last; do
   docker build --progress=plain -t "$IMAGE" . >"$BUILD_LOG" 2>&1 && break
   if [ "$delay" = last ] || ! grep -qE "$REFUSED" "$BUILD_LOG"; then
