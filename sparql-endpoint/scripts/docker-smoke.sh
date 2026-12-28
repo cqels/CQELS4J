@@ -40,12 +40,14 @@ trap 'exit 143' TERM
 
 echo "building $IMAGE ..."
 # The build downloads the base images and every dependency afresh, so a repository refusing a
-# request (429, 503) or a registry dropping one fails it now and then. That, and only that, is
-# tried again; the Dockerfile's cache mount keeps what did arrive. Maven's reason is printed on failure: `docker build -q` hid it.
+# request (429, 503) or dropping it fails it now and then. That, and only that, is tried
+# again ("No versions available" is how Maven reports a refused version list); the Dockerfile's cache mount keeps what did arrive. Maven's reason is printed on failure: `docker build -q` hid it.
 BUILD_LOG=$(mktemp)
+REFUSED='Could not transfer artifact|No versions available for|failed to do request'
+REFUSED="$REFUSED|unexpected status from [A-Z]+ request.*(429|50[0-9])"
 for delay in 30 60 last; do
   docker build --progress=plain -t "$IMAGE" . >"$BUILD_LOG" 2>&1 && break
-  if [ "$delay" = last ] || ! grep -qE 'Could not transfer artifact|failed to do request' "$BUILD_LOG"; then
+  if [ "$delay" = last ] || ! grep -qE "$REFUSED" "$BUILD_LOG"; then
     tail -40 "$BUILD_LOG"; rm -f "$BUILD_LOG"; echo "FAIL: docker build"; exit 1
   fi
   echo "a download failed; building again in $delay s"

@@ -24,6 +24,8 @@ check() { # name, FAILS, MSG, expected exit, expected calls
 X='Could not transfer artifact g:a:pom:1 from/to cqels: status code: 503'
 check "success runs once"                      0 "$X" 0 1
 check "a refused download is tried again"      1 "$X" 0 2
+check "a refused version list is tried again"  1 "No versions available for g:a:jar:[1,2) within specified range" 0 2
+check "a refused plugin prefix is tried again" 1 "Could not find goal 'list' in plugin g:p:1.0" 0 2
 check "the last attempt can still succeed"     2 "$X" 0 3
 check "gives up, keeping Maven's exit code"    9 "$X" 7 3
 check "a compile error is not retried"         9 "COMPILATION ERROR" 7 1
