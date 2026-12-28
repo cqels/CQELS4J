@@ -24,8 +24,8 @@ import org.eclipse.rdf4j.rio.turtle.TurtleWriterSettings;
 
 /**
  * Reads and writes <strong>RDF Message Logs</strong> as defined by the W3C RSP Community Group's
- * <a href="https://w3c-cg.github.io/rsp/spec/messages">RDF Messages</a> draft (Living Document,
- * 22 October 2026, §2.1): a file of RDF Messages separated by {@code MESSAGE} delimiters, announced
+ * <a href="https://w3c-cg.github.io/rsp/spec/serializations/turtle">RDF Message Logs in N-Triples,
+ * N-Quads, Turtle, and TriG</a> draft (Living Document, 15 December 2026): a file of RDF Messages separated by {@code MESSAGE} delimiters, announced
  * by a version label with the {@code -messages} suffix.
  *
  * <p>Each message comes back as one {@code List<Statement>}, which is exactly one atomic CQELS
@@ -49,7 +49,7 @@ import org.eclipse.rdf4j.rio.turtle.TurtleWriterSettings;
  * <p>For the other log formats of the draft, see {@link JsonLdMessageLog} (NDJSON-LD, YAML-LD) and
  * {@link RdfXmlMessageLog} (RDF/XML).
  *
- * <p><strong>Rules implemented</strong> (§2.1.1 to §2.1.3), the same for every format:
+ * <p><strong>Rules implemented</strong>, the same for every format:
  * <ul>
  *   <li>A delimiter ends the current message. A message is opened by a triple, a quad, or another
  *       delimiter, so a delimiter before any statement makes the first message empty, and a
@@ -158,8 +158,8 @@ public final class RdfMessageLog {
     /**
      * Write a Turtle RDF Message Log: the version announcement, then each message as an ordinary
      * Turtle document, each one followed by {@code MESSAGE}. Terminating every message (rather
-     * than separating them) keeps an empty last message (§2.1.2). Each message carries its own
-     * {@code @prefix} lines, which §2.1.3 allows.
+     * than separating them) keeps an empty last message (<em>Message delimiters</em>). Each message carries its own
+     * {@code @prefix} lines, which <em>Repeated PREFIX and BASE directives</em> allows.
      *
      * <p>Turtle has no named graphs, so a statement with a graph name is refused rather than
      * written into the default graph; write such messages with {@link #writeTriG} or
@@ -706,7 +706,7 @@ public final class RdfMessageLog {
             if (versionLabel == null || !versionLabel.endsWith("-messages")) {
                 throw new IllegalArgumentException("MESSAGE delimiter while the version label is "
                         + (versionLabel == null ? "not announced" : "\"" + versionLabel + "\"")
-                        + "; an RDF Message Log announces a label ending in -messages (§2.1.1)");
+                        + "; an RDF Message Log announces a label ending in -messages");
             }
             segments.add(new Segment(segmentHeader, body.toString()));
             segmentHeader = header.toString();

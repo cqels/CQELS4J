@@ -22,7 +22,7 @@ import org.eclipse.rdf4j.rio.RDFFormat;
 import org.eclipse.rdf4j.rio.Rio;
 import org.junit.jupiter.api.Test;
 
-/** {@link JsonLdMessageLog}: NDJSON-LD (§2.2) and YAML-LD (§2.3) beyond the companion tests. */
+/** {@link JsonLdMessageLog}: NDJSON-LD and YAML-LD beyond the companion tests. */
 class JsonLdMessageLogTest {
 
     private static final ValueFactory VF = SimpleValueFactory.getInstance();

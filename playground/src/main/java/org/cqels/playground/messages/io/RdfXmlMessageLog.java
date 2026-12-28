@@ -30,9 +30,9 @@ import org.eclipse.rdf4j.rio.RDFFormat;
 import org.eclipse.rdf4j.rio.Rio;
 
 /**
- * Reads and writes RDF Message Logs in <strong>RDF/XML</strong>, as defined by §2.4 of the W3C RSP
- * CG <a href="https://w3c-cg.github.io/rsp/spec/messages">RDF Messages</a> draft (22 October
- * 2026): an {@code <rdfm:MessageLog>} root element holding zero or more {@code <rdf:RDF>}
+ * Reads and writes RDF Message Logs in <strong>RDF/XML</strong>, as defined by the W3C RSP CG's
+ * <a href="https://w3c-cg.github.io/rsp/spec/serializations/rdf-xml">RDF Message Logs in RDF/XML</a>
+ * draft (15 December 2026): an {@code <rdfm:MessageLog>} root element holding zero or more {@code <rdf:RDF>}
  * elements, one per message. Each message comes back as one {@code List<Statement>}, one atomic
  * CQELS stream element.
  *
@@ -40,14 +40,14 @@ import org.eclipse.rdf4j.rio.Rio;
  * Each element is copied out as a standalone RDF/XML document and parsed by RDF4J 5.3.3's own
  * RDF/XML parser, which gives:
  * <ul>
- *   <li>blank-node identifiers scoped to their message (§2.4.1): the same {@code rdf:nodeID} in
+ *   <li>blank-node identifiers scoped to their message: the same {@code rdf:nodeID} in
  *       two messages gives two blank nodes, and within one message the same one;</li>
  *   <li>namespace declarations, {@code xml:base} and {@code xml:lang} inherited from
- *       {@code <rdfm:MessageLog>} unless the message overrides them (§2.4.2). A relative
+ *       {@code <rdfm:MessageLog>} unless the message overrides them. A relative
  *       {@code xml:base} is resolved against the one in force.</li>
  * </ul>
  *
- * <p>Refused, as §2.4 requires: a root element other than {@code <rdfm:MessageLog>}, any child of
+ * <p>Refused, as the draft requires: a root element other than {@code <rdfm:MessageLog>}, any child of
  * it other than {@code <rdf:RDF>}, and non-whitespace text between messages. Comments and
  * processing instructions between messages are ignored. After {@code </rdfm:MessageLog>} only
  * comments, processing instructions and whitespace may follow. Messages are copied out as XML 1.0,
@@ -56,7 +56,7 @@ import org.eclipse.rdf4j.rio.Rio;
  * <p>Also refused:
  * <ul>
  *   <li>a {@code rdf:version} label on {@code <rdfm:MessageLog>} without the {@code -messages}
- *       suffix (§1.7), as the Turtle reader refuses one;</li>
+ *       suffix, as the Turtle reader refuses one;</li>
  *   <li>a document type declaration: DTDs and external entities are not processed;</li>
  *   <li>RDF 1.2 syntax that RDF4J 5.3.3 would read as different data:
  *       {@code rdf:parseType="Triple"} (read as an XML literal), {@code rdf:annotation} and
@@ -80,10 +80,10 @@ public final class RdfXmlMessageLog {
     private RdfXmlMessageLog() {
     }
 
-    /** The namespace of the {@code rdfm} prefix (§2.4). */
+    /** The namespace of the {@code rdfm} prefix. */
     public static final String RDFM = "https://w3c-cg.github.io/rsp/spec/messages#";
 
-    /** The media type §2.4 proposes for an RDF/XML RDF Message Log. */
+    /** The media type the draft proposes for an RDF/XML RDF Message Log. */
     public static final String MEDIA_TYPE = "application/x-rdfm+xml";
 
     private static final String RDF = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
@@ -173,7 +173,7 @@ public final class RdfXmlMessageLog {
                     }
                 }
                 case XMLEvent.COMMENT, XMLEvent.PROCESSING_INSTRUCTION -> {
-                    // ignored, as §2.4 requires
+                    // ignored, as the draft requires
                 }
                 case XMLEvent.END_ELEMENT -> {                 // </rdfm:MessageLog>
                     while (reader.hasNext()) {                 // only comments, PIs, whitespace after it

@@ -6,9 +6,20 @@ written to a file and read back. A continuous query engine is exactly the consum
 in mind, and CQELS already treats a stream element as one atomic unit. This document records how
 the two fit, what the engine provides, what this repository adds, and what is still missing.
 
-Everything below was measured against `2.0.0-alpha.24` and the draft dated **22 October 2026**
-(a Living Document; its profiles section is still a TODO, and its JSON-LD and YAML-LD parts are
-marked preliminary).
+Everything below was measured against `2.0.0-alpha.24` and the draft dated **15 December 2026**, a
+Living Document. That version split the draft into several documents, which this one cites by
+section name, since the numbers move:
+
+| Document | What it holds |
+|---|---|
+| [RDF Messages](https://w3c-cg.github.io/rsp/spec/messages) | the concepts: messages, streams, logs, version labels, profiles |
+| [Primer](https://w3c-cg.github.io/rsp/spec/primer) | informative: examples, transports, use cases, known profiles |
+| [Turtle family](https://w3c-cg.github.io/rsp/spec/serializations/turtle), [NDJSON-LD](https://w3c-cg.github.io/rsp/spec/serializations/ndjson-ld), [YAML-LD](https://w3c-cg.github.io/rsp/spec/serializations/yaml-ld), [RDF/XML](https://w3c-cg.github.io/rsp/spec/serializations/rdf-xml) | one specification per log format; NDJSON-LD and YAML-LD are marked as still under discussion |
+| [Tests](https://w3c-cg.github.io/rsp/spec/messages-tests) | the companion tests, now one page per format |
+
+The split moved the log formats, the version labels and the tests without changing their rules: the
+text was compared with the 22 October version. What is new is that stream profiles are now
+defined (§2 below).
 
 The worked examples are
 [`MessageLogReplay`](playground/src/main/java/org/cqels/playground/messages/MessageLogReplay.java)
@@ -25,18 +36,22 @@ The worked examples are
 - **RDF Message Stream:** an ordered, possibly unbounded sequence of messages. The transport
   (WebSockets, Server-Sent Events, MQTT, Kafka, a programming-language stream) is out of scope.
 - **Scope:** by default each message is its own "world": what one message asserts is not asserted
-  by the others. A *stream profile* may say otherwise (§3, unwritten). Blank nodes are scoped to
-  their message.
+  by the others. Blank nodes are scoped to their message.
+- **RDF Message Stream Profile:** a published specification of how a stream's messages are to be read
+  for some use case. It can say, among others, that messages are read together, which part of a
+  message is the member and which is context, and where a message's timestamp is. A stream can
+  indicate the profiles it follows. The primer lists two:
+  [Linked Data Event Streams](https://w3id.org/ldes/specification) and
+  [RDF Time Series Sources](https://w3id.org/tss/specification) (RDF-TSS).
 - **RDF Message Log:** a stream written to a file. In N-Triples, N-Quads, Turtle and TriG a
   version label with a `-messages` suffix (`VERSION "1.2-messages"`, also `1.1-messages` and
   `1.2-basic-messages`) announces it, and `MESSAGE` (Turtle/TriG also `@message .`) separates
   messages. A delimiter before any statement makes the first message empty; a trailing delimiter
   adds none. `PREFIX` and `BASE` carry over and may be redefined. The draft also defines
-  NDJSON-LD (§2.2), YAML-LD (§2.3, marked as still under discussion) and an RDF/XML wrapper
-  (§2.4).
-- **Version labels (§1.7):** `1.2-messages` is RDF 1.2 *with triple terms*; `1.2-basic-messages`
+  NDJSON-LD, YAML-LD and an RDF/XML wrapper.
+- **Version labels:** `1.2-messages` is RDF 1.2 *with triple terms*; `1.2-basic-messages`
   and `1.1-messages` have none.
-- **Carrying a stream (§4.1, illustrative):** Server-Sent Events with an `RDF-Message-Content-Type`
+- **Carrying a stream (primer, illustrative):** Server-Sent Events with an `RDF-Message-Content-Type`
   header and one event per message; WebSocket subprotocols; the MQTT 5 content type.
 
 ## 2. How it maps onto CQELS
@@ -47,17 +62,19 @@ The worked examples are
 | Empty message | `push(List.of(), t)` is accepted and takes a window slot: under `[TRIPLES 2]`, pushing a two-statement element, an empty one, then a one-statement element gives counts 2, 2, 1, because the empty element pushed the first one out |
 | RDF Message Stream | A `DataStream`. Elements are delivered in arrival order (pushed at event times 3000, 1000, 2000, they arrive in that order); time windows use each element's event time |
 | Each message its own world | `[NOW]` and `[TRIPLES 1]` see one message at a time |
-| A profile that combines messages | A wider window (`[RANGE]`, `[TRIPLES n]`) joins and aggregates across messages. The draft allows combining when a profile says so (§1.3) but has not yet defined profiles (§3), so treating the window as that choice is this demo's reading, not the draft's |
+| A profile that combines messages | A wider window (`[RANGE]`, `[TRIPLES n]`) joins and aggregates across messages. The engine does not read a stream's profile, so whoever writes the query makes that choice, with a window that covers the messages to be combined. A message that later ones depend on however long after, such as a description sent once at the start, leaves any such window in the end; load it into the store instead (next row but one). The logs here follow no profile, so reading them across messages is each demo's own choice |
+| A message's timestamp, which the draft leaves to the profile | The event time passed to `push`. The engine does not look inside the message for it. The logs here follow no profile, so taking it from `sosa:resultTime` or `dct:created` is each demo's own choice (§5) |
+| A stream that follows a profile | Measured with the example log of RDF-TSS's *RDF Message Stream Profile* section, its elided line replaced by a label for the field: a message describing the source, then one message per row, with the time in `tss:time`. `RdfMessageLog` reads 3 messages, sizes `[6, 4, 4]`. The profile reads each row with the description. With three more rows added (00:00, 00:15, 00:59, 01:30 and 02:00), `[TRIPLES 1]` gives all five readings, but joining them to the field's label gives none, because the label is in the first message. `[RANGE 1h]`, with the description pushed at the first row's time (the profile gives it none), joins the first three and silently drops the last two: the description has left the window. What works is adding the description message to `engine.getRepository()` and joining the label as background data, outside the `STREAM` block, under `[TRIPLES 1]`: five labelled readings, once each |
 | Blank nodes scoped to a message | Holds when each message is parsed on its own, which both readers below do |
 | A message is a dataset | The engine keeps a quad's graph name, and since `2.0.0-alpha.23` a query reads it with `GRAPH ?g { … }` inside the `STREAM` block ([#125](https://github.com/cqels/CQELS4J/issues/125)): one element holding a quad in graph `g` and a triple in the default graph gives one row, `g` with the quad's object. `NanopublicationMessages` (§5) joins a message's graphs on their names |
-| Producing messages (§4.4, `CONSTRUCT` results) | Since `2.0.0-alpha.23`, a continuous `CONSTRUCT` over one stream, registered with `CQELSEngine.registerConstructQuery`, emits one RDF Message per solution whose filled template is not empty ([#45](https://github.com/cqels/CQELS4J/issues/45)); a static graph pattern, a second stream or `SEQ` is refused. The template has no `GRAPH`, so every emitted message is one default graph. `NanopublicationMessages` (§5) emits its messages this way; `MessageLogReplay` builds them from `SELECT` rows |
+| Producing messages (primer, *SPARQL CONSTRUCT results*) | Since `2.0.0-alpha.23`, a continuous `CONSTRUCT` over one stream, registered with `CQELSEngine.registerConstructQuery`, emits one RDF Message per solution whose filled template is not empty ([#45](https://github.com/cqels/CQELS4J/issues/45)); a static graph pattern, a second stream or `SEQ` is refused. The template has no `GRAPH`, so every emitted message is one default graph. `NanopublicationMessages` (§5) emits its messages this way; `MessageLogReplay` builds them from `SELECT` rows |
 
 ## 3. What the engine provides
 
 `org.cqels.stream.codec.RdfMessageCodec` (cqels-core) reads and writes N-Quads message logs, which
 covers N-Triples too. The existing
 [`RdfMessageIngestion`](playground/src/main/java/org/cqels/playground/messages/RdfMessageIngestion.java) demo
-uses it. Measured against the draft's own §2.1.2 examples and some edge cases:
+uses it. Measured against the examples in the Turtle family's *Message delimiters* section and some edge cases:
 
 | Case | Codec |
 |---|---|
@@ -92,12 +109,12 @@ each message, since RDF/XML cannot hold every graph).
 
 | Format | Reader and writer | Built on |
 |---|---|---|
-| N-Triples, N-Quads (§2.1) | [`RdfMessageLog`](playground/src/main/java/org/cqels/playground/messages/io/RdfMessageLog.java) `parse`, `writeNQuads` | the engine codec |
-| Turtle, TriG (§2.1) | `RdfMessageLog` `parse`, `writeTurtle`, `writeTriG` | a tokeniser here, RDF4J per message |
-| NDJSON-LD (§2.2) | [`JsonLdMessageLog`](playground/src/main/java/org/cqels/playground/messages/io/JsonLdMessageLog.java) `parseNdjson`, `writeNdjson` | Jackson per line, `rdf4j-rio-jsonld` 5.3.3 per message |
-| YAML-LD (§2.3) | `JsonLdMessageLog` `parseYaml`, `writeYaml` | snakeyaml-engine (YAML 1.2), `rdf4j-rio-jsonld` per document |
-| RDF/XML (§2.4) | [`RdfXmlMessageLog`](playground/src/main/java/org/cqels/playground/messages/io/RdfXmlMessageLog.java) `parse`, `write` | StAX, `rdf4j-rio-rdfxml` 5.3.3 per message |
-| Server-Sent Events (§4.1.1) | [`SseMessageChannel`](playground/src/main/java/org/cqels/playground/messages/io/SseMessageChannel.java) `Producer`, `consume` | the JDK's HTTP server and client |
+| N-Triples, N-Quads | [`RdfMessageLog`](playground/src/main/java/org/cqels/playground/messages/io/RdfMessageLog.java) `parse`, `writeNQuads` | the engine codec |
+| Turtle, TriG | `RdfMessageLog` `parse`, `writeTurtle`, `writeTriG` | a tokeniser here, RDF4J per message |
+| NDJSON-LD | [`JsonLdMessageLog`](playground/src/main/java/org/cqels/playground/messages/io/JsonLdMessageLog.java) `parseNdjson`, `writeNdjson` | Jackson per line, `rdf4j-rio-jsonld` 5.3.3 per message |
+| YAML-LD | `JsonLdMessageLog` `parseYaml`, `writeYaml` | snakeyaml-engine (YAML 1.2), `rdf4j-rio-jsonld` per document |
+| RDF/XML | [`RdfXmlMessageLog`](playground/src/main/java/org/cqels/playground/messages/io/RdfXmlMessageLog.java) `parse`, `write` | StAX, `rdf4j-rio-rdfxml` 5.3.3 per message |
+| Server-Sent Events | [`SseMessageChannel`](playground/src/main/java/org/cqels/playground/messages/io/SseMessageChannel.java) `Producer`, `consume` | the JDK's HTTP server and client |
 
 ### 4.1 N-Triples and N-Quads
 
@@ -120,7 +137,7 @@ These are tokenised here, and each message is parsed by RDF4J's ordinary parser.
     such as `١:` is a prefix.
 - **Where a delimiter counts.** Only where a statement may start: not inside `[ ]`, `( )` or a
   graph block. A `MESSAGE` inside an open graph block is a parse error, as the companion test
-  1.5.3 requires.
+  *Message Delimiter Inside An Open Graph Block* requires.
 - **Comments** may stand wherever whitespace may, including inside directives.
 - **`VERSION` / `@version`** is removed before parsing. Its label:
   - must be a short quoted string with valid escapes (Turtle's VersionSpecifier);
@@ -136,7 +153,7 @@ These are tokenised here, and each message is parsed by RDF4J's ordinary parser.
   names #133: `<<( )>>`, `<< >>`, `{| |}`, and a base direction such as `@ar--rtl`.
 
 The writers terminate every message with `MESSAGE`, so an empty last message round-trips. Each
-message carries its own `@prefix` lines, which §2.1.3 allows. Numbers are written as typed
+message carries its own `@prefix` lines, which *Repeated PREFIX and BASE directives* allows. Numbers are written as typed
 literals, because RDF4J's short form would turn `"01"^^xsd:integer` into `1`. The Turtle writer
 refuses a statement with a graph name; the TriG writer keeps it.
 
@@ -147,7 +164,7 @@ backslash, or one of `` < > " { } | ^ ` ``).
 
 ### 4.3 NDJSON-LD and YAML-LD
 
-**NDJSON-LD** follows §2.2's algorithm as written:
+**NDJSON-LD** follows its specification's algorithm as written:
 - Every line is one JSON object. Blank lines, duplicate keys and trailing tokens are errors. CRLF
   line ends and a byte-order mark before the first line are accepted.
 - `{}` is an empty message.
@@ -160,7 +177,7 @@ RDF4J 5.3.3 ships its own NDJSON-LD parser (`application/x-ld+ndjson`). It reads
 document, so it shares blank nodes across lines and knows no context messages. A test pins that
 behaviour, because it is the reason the parser is not used here.
 
-**YAML-LD** follows §2.3's proposal: each YAML document is one message, read as a JSON-LD
+**YAML-LD** follows its specification's proposal: each YAML document is one message, read as a JSON-LD
 document. The draft leaves some questions open; the choices made here are:
 - **YAML 1.2 with the Core schema.** `yes` stays a string and `0o17` is 15. Jackson's YAML
   reader would make `yes` the boolean true, which is why it is not used. A `%YAML 1.1` directive
@@ -180,7 +197,7 @@ document. The draft leaves some questions open; the choices made here are:
 - **An empty document is refused** rather than guessed at. An empty message is written `{}`.
 - **Library limit:** a bare document after a `...` end marker (valid YAML 1.2) is refused by
   snakeyaml-engine; start the next document with `---`.
-- **No context messages,** because §2.3 defines none.
+- **No context messages,** because the YAML-LD specification defines none.
 
 **Both formats:**
 - Blank nodes are scoped per message.
@@ -216,7 +233,8 @@ document. The draft leaves some questions open; the choices made here are:
   digits in a number, and nesting depth 1000. The depth counts in the expanded document too, which
   nests about twice as deep, so about 500 objects within one another is the limit.
 - **A question for the draft.** While a context C is set, a data line with its own `@graph`
-  becomes a named graph with a blank-node name, because §2.2 wraps it in another `@graph`.
+  becomes a named graph with a blank-node name, because the NDJSON-LD specification wraps it in another
+  `@graph`.
   JSON-LD 1.1 reads the wrapped document the same way. The code follows the draft as written.
 - The writers emit expanded JSON-LD, one `{"@graph": [...]}` object per message, with named
   graphs kept.
@@ -228,11 +246,11 @@ copied out as a standalone document and parsed by RDF4J. The copy writes a carri
 tab or newline in an attribute, as character references, so XML's line-end and attribute
 normalisation leave them as they were.
 
-- **Scope.** `rdf:nodeID` is scoped to its message (§2.4.1).
-- **Inheritance (§2.4.2).** Namespace declarations, `xml:base` and `xml:lang` are inherited from
+- **Scope.** `rdf:nodeID` is scoped to its message (*Blank nodes*).
+- **Inheritance** (*Inherited XML attributes and namespaces*)**.** Namespace declarations, `xml:base` and `xml:lang` are inherited from
   the log element unless the message overrides them. A relative `xml:base` is resolved against
   the base in force.
-- **Refused, as §2.4 requires:** a root other than `rdfm:MessageLog`, a child other than
+- **Refused, as the RDF/XML specification requires:** a root other than `rdfm:MessageLog`, a child other than
   `rdf:RDF`, and text between messages. Comments and processing instructions between messages
   are ignored. Anything after `</rdfm:MessageLog>` other than comments, processing instructions
   and whitespace is refused.
@@ -268,7 +286,8 @@ normalisation leave them as they were.
 
 ### 4.5 Server-Sent Events
 
-`SseMessageChannel` carries a message stream as §4.1.1 illustrates.
+`SseMessageChannel` carries a message stream as the primer's *Channel metadata: Server-Sent Events*
+illustrates.
 - **Producer:** a `text/event-stream` response, the header
   `RDF-Message-Content-Type: application/ld+json` (or `application/n-quads`), and one
   `event: rdf-message` per message. With JSON-LD, the payload is one line, and an empty message is
@@ -285,16 +304,18 @@ normalisation leave them as they were.
 
 [`RdfMessagesTestSuiteTest`](playground/src/test/java/org/cqels/playground/messages/io/RdfMessagesTestSuiteTest.java)
 runs **every test of the draft's companion
-[RDF Messages Tests](https://w3c-cg.github.io/rsp/spec/messages-tests)** (22 October 2026). It
+[RDF Messages Tests](https://w3c-cg.github.io/rsp/spec/messages-tests)** (15 December 2026). It
 runs each in every format the test applies to: 75 test runs, all passing. The inputs and
-expectations are copied byte for byte from the page into
+expectations are copied byte for byte from the tests' pages into
 [`src/test/resources/rdf-messages-tests/`](playground/src/test/resources/rdf-messages-tests/README.md).
 Two adaptations, both stated in the test:
 - The NDJSON-LD tests name `https://schema.org/` and `https://example.org/other-vocab/` as
   contexts. Since nothing is fetched, each is served as a stand-in context with that `@vocab`.
-- §1.4's round trips also run for NDJSON-LD, YAML-LD and RDF/XML. RDF/XML, Turtle and N-Triples
-  have no named graphs, so the round trip with named graphs is refused in those formats rather
-  than run.
+- The serialization tests, written for the Turtle family, also run for NDJSON-LD, YAML-LD (which has
+  no tests of its own yet) and RDF/XML. RDF/XML, Turtle and N-Triples
+  have no named graphs, so the round trip with named graphs is not run for them: the RDF/XML and
+  Turtle writers refuse it, which is tested, and N-Triples shares the N-Quads writer, which has no
+  such check.
 
 Beside the suite, there are four more test classes:
 
@@ -330,8 +351,8 @@ is 6 events, the empty heartbeat among them, and 4 `Reading` rows, the same as t
 
 [`NanopublicationMessages`](playground/src/main/java/org/cqels/playground/messages/NanopublicationMessages.java)
 replays [`battery-nanopubs.trig`](playground/src/main/resources/messages/battery-nanopubs.trig), a
-TriG message log: a message describing the stream, then four nanopublications (the draft's §4.6
-use case) assessing the battery state of health of three buses. Each nanopublication is one
+TriG message log: a message describing the stream, then four nanopublications (a use case
+in the primer) assessing the battery state of health of three buses. Each nanopublication is one
 message of four named graphs: a head naming the other three, the assertion, its provenance and its
 publication info. The prefix `this:` is redefined in each message, so each has graph names of its
 own. Every provenance graph also holds the uncorrected figure the battery management system
@@ -357,11 +378,13 @@ figure the provenance records is taken for one the nanopublication asserts.
   engine's codec; the codec rejects a base direction (`"x"@ar--rtl`: "literals here have none").
   The other formats go through RDF4J 5.3.3, which does not read RDF 1.2, so these are refused, not read
   ([#133](https://github.com/cqels/CQELS4J/issues/133)).
-- **Other transports.** The draft's WebSocket and MQTT examples (§4.1) are not built.
-- **Binary formats.** Jelly (§2.5) is not built.
-- **Profiles.** Once the draft's §3 is written, check this demo's reading in §2 (a window wider
-  than one message is how messages are combined) against it.
-- **YAML-LD context messages.** §2.3 defines none, and the format itself is still under discussion.
+- **Other transports.** The primer's WebSocket and message-broker examples (MQTT, Kafka) are not built.
+- **Binary formats.** Jelly is not built.
+- **Profiles.** No demo follows one. Neither the engine nor the readers act on a profile a stream
+  announces: finding the timestamp, choosing the window and loading a description into the store are left to
+  the program (§2). RDF-TSS's own
+  formats for data points (JSON literals, CSV, Parquet, Arrow) are not read.
+- **YAML-LD context messages.** The specification defines none, and the format itself is still under discussion.
 
 ## 7. Keeping this true
 

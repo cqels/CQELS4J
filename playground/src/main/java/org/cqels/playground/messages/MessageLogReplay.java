@@ -27,7 +27,7 @@ import org.eclipse.rdf4j.rio.RDFFormat;
  * Example — replaying a <strong>W3C RSP CG RDF Message Log</strong> into CQELS, and writing the
  * results back out as one.
  *
- * <p>The <a href="https://w3c-cg.github.io/rsp/spec/messages">RDF Messages</a> draft (22 October
+ * <p>The <a href="https://w3c-cg.github.io/rsp/spec/messages">RDF Messages</a> draft (15 December
  * 2026) defines an RDF Message as a dataset "intended to be interpreted atomically as a single
  * communicative act", and an RDF Message Log as a file of them separated by {@code MESSAGE}. In
  * CQELS a message is one atomic stream element: one {@code push(List<Statement>, t)}, which
@@ -47,9 +47,9 @@ import org.eclipse.rdf4j.rio.RDFFormat;
  *       one message at a time, and joins the observation to its own result through the blank
  *       node. Four readings, one per observation.</li>
  *   <li><em>Messages taken together.</em> {@code CabinAverage} runs over {@code [RANGE 30s]} and
- *       averages each sensor across messages. The draft allows combining messages when an "RDF
- *       Message Stream Profile" says so (§1.3) but has not defined profiles yet (§3); reading the
- *       window as that choice is this demo's interpretation.</li>
+ *       averages each sensor across messages. By the draft, messages are read apart unless an "RDF
+ *       Message Stream Profile" the stream follows says otherwise. This log follows none, so
+ *       reading its messages together is this demo's own choice, made with the window.</li>
  *   <li><em>What message scoping prevents.</em> The same log read as one plain Turtle document,
  *       delimiters removed, merges the four {@code _:r} into one blank node with four values. The
  *       same {@code Reading} query then joins every observation to every value: 16 rows instead
@@ -62,7 +62,8 @@ import org.eclipse.rdf4j.rio.RDFFormat;
  *       {@link NanopublicationMessages} does.</li>
  * </ol>
  *
- * <p>Event time: each message's {@code sosa:resultTime}; a message without one (the stream
+ * <p>Event time: each message's {@code sosa:resultTime}, also this demo's choice, since the draft
+ * leaves a message's timestamp to the profile; a message without one (the stream
  * description, the heartbeat) takes the previous message's time, and the first message the log's
  * first {@code sosa:resultTime}. The heartbeat adds no reading, but it is still an arrival:
  * {@code CabinAverage} re-reports its groups on it, as a windowed {@code GROUP BY} does on every

@@ -17,7 +17,7 @@ import org.eclipse.rdf4j.model.impl.SimpleValueFactory;
 import org.eclipse.rdf4j.model.vocabulary.XSD;
 import org.junit.jupiter.api.Test;
 
-/** {@link RdfXmlMessageLog} (§2.4) beyond the companion tests. */
+/** {@link RdfXmlMessageLog} beyond the companion tests. */
 class RdfXmlMessageLogTest {
 
     private static final ValueFactory VF = SimpleValueFactory.getInstance();

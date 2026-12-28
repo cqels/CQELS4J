@@ -18,7 +18,7 @@ import java.util.concurrent.atomic.AtomicLong;
  *
  * <p>An <em>RDF Message</em> is "an RDF Dataset that is intended to be interpreted atomically as a single
  * communicative act". CQELS
- * ships a codec for the N-Quads framing (§2.1): a {@code VERSION "1.2-messages"} directive followed by
+ * ships a codec for the N-Quads framing: a {@code VERSION "1.2-messages"} directive followed by
  * {@code MESSAGE}-delimited datasets. A message maps 1:1 onto one atomic CQELS stream element, so a
  * multi-triple observation (here a five-triple {@code sosa:Observation}) is delivered as ONE unit that never
  * splits across a window boundary.
