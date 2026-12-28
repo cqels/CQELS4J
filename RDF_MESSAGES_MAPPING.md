@@ -62,9 +62,9 @@ The worked examples are
 | Empty message | `push(List.of(), t)` is accepted and takes a window slot: under `[TRIPLES 2]`, pushing a two-statement element, an empty one, then a one-statement element gives counts 2, 2, 1, because the empty element pushed the first one out |
 | RDF Message Stream | A `DataStream`. Elements are delivered in arrival order (pushed at event times 3000, 1000, 2000, they arrive in that order); time windows use each element's event time |
 | Each message its own world | `[NOW]` and `[TRIPLES 1]` see one message at a time |
-| A profile that combines messages | A wider window (`[RANGE]`, `[TRIPLES n]`) joins and aggregates across messages. The engine does not read a stream's profile, so whoever writes the query makes that choice: use a wide window where the profile says messages are read together. The logs here follow no profile, so reading them across messages is each demo's own choice |
+| A profile that combines messages | A wider window (`[RANGE]`, `[TRIPLES n]`) joins and aggregates across messages. The engine does not read a stream's profile, so whoever writes the query makes that choice, with a window that covers the messages to be combined. A message that later ones depend on however long after, such as a description sent once at the start, leaves any such window in the end; load it into the store instead (next row but one). The logs here follow no profile, so reading them across messages is each demo's own choice |
 | A message's timestamp, which the draft leaves to the profile | The event time passed to `push`. The engine does not look inside the message for it. The logs here follow no profile, so taking it from `sosa:resultTime` or `dct:created` is each demo's own choice (§5) |
-| A stream that follows a profile | Measured with the example log of RDF-TSS's *RDF Message Stream Profile* section, its elided line replaced by a label for the field: a message describing the source, then one message per row, with the time in `tss:time`. `RdfMessageLog` reads 3 messages, sizes `[6, 4, 4]`. `[TRIPLES 1]` gives both readings, but joining a reading to its field's label gives none, because the label is in the first message. Under `[RANGE 1h]` that join works. This is a profile whose messages are read together |
+| A stream that follows a profile | Measured with the example log of RDF-TSS's *RDF Message Stream Profile* section, its elided line replaced by a label for the field: a message describing the source, then one message per row, with the time in `tss:time`. `RdfMessageLog` reads 3 messages, sizes `[6, 4, 4]`. The profile reads each row with the description. With three more rows added (00:00, 00:15, 00:59, 01:30 and 02:00), `[TRIPLES 1]` gives all five readings, but joining them to the field's label gives none, because the label is in the first message. `[RANGE 1h]`, with the description pushed at the first row's time (the profile gives it none), joins the first three and silently drops the last two: the description has left the window. What works is adding the description message to `engine.getRepository()` and joining the label as background data, outside the `STREAM` block, under `[TRIPLES 1]`: five labelled readings, once each |
 | Blank nodes scoped to a message | Holds when each message is parsed on its own, which both readers below do |
 | A message is a dataset | The engine keeps a quad's graph name, and since `2.0.0-alpha.23` a query reads it with `GRAPH ?g { … }` inside the `STREAM` block ([#125](https://github.com/cqels/CQELS4J/issues/125)): one element holding a quad in graph `g` and a triple in the default graph gives one row, `g` with the quad's object. `NanopublicationMessages` (§5) joins a message's graphs on their names |
 | Producing messages (primer, *SPARQL CONSTRUCT results*) | Since `2.0.0-alpha.23`, a continuous `CONSTRUCT` over one stream, registered with `CQELSEngine.registerConstructQuery`, emits one RDF Message per solution whose filled template is not empty ([#45](https://github.com/cqels/CQELS4J/issues/45)); a static graph pattern, a second stream or `SEQ` is refused. The template has no `GRAPH`, so every emitted message is one default graph. `NanopublicationMessages` (§5) emits its messages this way; `MessageLogReplay` builds them from `SELECT` rows |
@@ -313,8 +313,9 @@ Two adaptations, both stated in the test:
   contexts. Since nothing is fetched, each is served as a stand-in context with that `@vocab`.
 - The serialization tests, written for the Turtle family, also run for NDJSON-LD, YAML-LD (which has
   no tests of its own yet) and RDF/XML. RDF/XML, Turtle and N-Triples
-  have no named graphs, so the round trip with named graphs is refused in those formats rather
-  than run.
+  have no named graphs, so the round trip with named graphs is not run for them: the RDF/XML and
+  Turtle writers refuse it, which is tested, and N-Triples shares the N-Quads writer, which has no
+  such check.
 
 Beside the suite, there are four more test classes:
 
@@ -380,7 +381,8 @@ figure the provenance records is taken for one the nanopublication asserts.
 - **Other transports.** The primer's WebSocket and message-broker examples (MQTT, Kafka) are not built.
 - **Binary formats.** Jelly is not built.
 - **Profiles.** No demo follows one. Neither the engine nor the readers act on a profile a stream
-  announces: finding the timestamp and choosing the window are left to the program (§2). RDF-TSS's own
+  announces: finding the timestamp, choosing the window and loading a description into the store are left to
+  the program (§2). RDF-TSS's own
   formats for data points (JSON literals, CSV, Parquet, Arrow) are not read.
 - **YAML-LD context messages.** The specification defines none, and the format itself is still under discussion.
 
