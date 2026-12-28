@@ -1,14 +1,14 @@
 VERSION "1.2-messages"
-# An RDF Message Log (W3C RSP CG "RDF Messages", 22 October 2026 draft) in Turtle: cabin
+# An RDF Message Log (W3C RSP CG "RDF Messages", 15 December 2026 draft) in Turtle: cabin
 # temperature readings from two buses. Read by org.cqels.playground.messages.MessageLogReplay.
 #
 # Things this log exercises on purpose:
-#  - the first message describes the stream itself, as in the draft's §1.6 example;
+#  - the first message describes the stream itself, as in the primer's example log;
 #  - every observation's result is the blank node _:r, the SAME label in every message, which
-#    is legal because blank nodes are scoped to their message (§1.6);
+#    is legal because blank nodes are scoped to their message;
 #  - one empty message, a heartbeat with no readings;
 #  - a comment after a delimiter;
-#  - a repeated PREFIX: from the second bus on, ex: means another depot's namespace (§2.1.3).
+#  - a repeated PREFIX: from the second bus on, ex: means another depot's namespace.
 PREFIX ex:   <https://example.org/fleet/depot-a/>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 PREFIX sosa: <http://www.w3.org/ns/sosa/>

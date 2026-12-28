@@ -30,13 +30,13 @@ import org.eclipse.rdf4j.rio.Rio;
 
 /**
  * Carries an RDF Message Stream over <strong>Server-Sent Events</strong>, the arrangement the W3C
- * RSP CG <a href="https://w3c-cg.github.io/rsp/spec/messages">RDF Messages</a> draft illustrates in
- * §4.1.1 (22 October 2026): a {@code text/event-stream} response whose
+ * RSP CG <a href="https://w3c-cg.github.io/rsp/spec/primer#sse-live-streams">RDF Messages Primer</a>
+ * illustrates (15 December 2026): a {@code text/event-stream} response whose
  * {@code RDF-Message-Content-Type} header names the RDF serialization of the payloads, and one
- * {@code rdf-message} event per message. The draft calls these headers and names illustrative;
+ * {@code rdf-message} event per message. The primer calls these headers and names illustrative;
  * they are followed here as written.
  *
- * <p>Payloads are JSON-LD (the draft's example), one line per event, or N-Quads, one {@code data:}
+ * <p>Payloads are JSON-LD (the primer's example), one line per event, or N-Quads, one {@code data:}
  * line per statement. Each event is a standalone document, so blank nodes are scoped to their
  * message, and an empty message is the payload {@code {}} (JSON-LD) or no statements (N-Quads).
  *
@@ -57,10 +57,10 @@ public final class SseMessageChannel {
     private SseMessageChannel() {
     }
 
-    /** The event type the draft's example uses. */
+    /** The event type the primer's example uses. */
     public static final String EVENT = "rdf-message";
 
-    /** The response header naming the payloads' RDF serialization (§4.1.1). */
+    /** The response header naming the payloads' RDF serialization. */
     public static final String PAYLOAD_HEADER = "RDF-Message-Content-Type";
 
     /** The payload serializations this channel carries. */

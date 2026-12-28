@@ -30,11 +30,11 @@ import org.junit.jupiter.api.TestFactory;
 
 /**
  * The W3C RSP CG <a href="https://w3c-cg.github.io/rsp/spec/messages-tests">RDF Messages Tests</a>
- * (22 October 2026), run against this package's readers and writers. Inputs and expectations are
- * read from {@code src/test/resources/rdf-messages-tests/}, copied byte for byte from the page
- * (see the README there).
+ * (15 December 2026), run against this package's readers and writers. Inputs and expectations are
+ * read from {@code src/test/resources/rdf-messages-tests/}, copied byte for byte from the
+ * tests' pages (see the README there, also for the numbers in the file names).
  *
- * <p>Every test of the page runs. Each one is named after its section, with the format in
+ * <p>Every test of those pages runs. Each one is named after its file, with the format in
  * brackets where a test applies to several.
  */
 class RdfMessagesTestSuiteTest {
@@ -56,7 +56,7 @@ class RdfMessagesTestSuiteTest {
         TEXT_READERS.put("TriG", log -> RdfMessageLog.parse(log, RDFFormat.TRIG, BASE));
     }
 
-    /** Which formats each §1.1 input is written in. */
+    /** Which formats each 1.1 input is written in. */
     private static final Map<String, List<String>> FORMATS_1_1 = Map.ofEntries(
             Map.entry("1.1.1", List.of("N-Triples", "N-Quads", "Turtle", "TriG")),
             Map.entry("1.1.2", List.of("N-Triples", "N-Quads", "Turtle", "TriG")),
@@ -70,7 +70,7 @@ class RdfMessagesTestSuiteTest {
             Map.entry("1.1.10", List.of("Turtle", "TriG")),
             Map.entry("1.1.11", List.of("TriG")));
 
-    // ------------------------------------------------------------------- §1.1 text formats
+    // ------------------------------------------------------------------- 1.1 text formats
 
     @TestFactory
     Stream<DynamicTest> parsingTurtleTrigNTriplesNQuads() throws IOException {
@@ -92,7 +92,7 @@ class RdfMessagesTestSuiteTest {
         return tests.stream();
     }
 
-    // ------------------------------------------------------------------------ §1.2 NDJSON-LD
+    // ------------------------------------------------------------------------ 1.2 NDJSON-LD
 
     @TestFactory
     Stream<DynamicTest> parsingNdjsonLd() throws IOException {
@@ -124,7 +124,7 @@ class RdfMessagesTestSuiteTest {
         return tests.stream();
     }
 
-    // -------------------------------------------------------------------------- §1.3 RDF/XML
+    // -------------------------------------------------------------------------- 1.3 RDF/XML
 
     @TestFactory
     Stream<DynamicTest> parsingRdfXml() throws IOException {
@@ -151,7 +151,7 @@ class RdfMessagesTestSuiteTest {
         return tests.stream();
     }
 
-    // ---------------------------------------------------------------------- §1.4 round trips
+    // ---------------------------------------------------------------------- 1.4 round trips
 
     @TestFactory
     Stream<DynamicTest> serializationRoundTrips() throws IOException {
@@ -187,7 +187,7 @@ class RdfMessagesTestSuiteTest {
         return tests.stream();
     }
 
-    // ---------------------------------------------------------------------------- §1.5 errors
+    // ---------------------------------------------------------------------------- 1.5 errors
 
     @TestFactory
     Stream<DynamicTest> errors() throws IOException {
@@ -221,7 +221,7 @@ class RdfMessagesTestSuiteTest {
                 () -> assertThrows(Exception.class, () -> Rio.parse(new StringReader(log), BASE, RDFFormat.RDFXML))));
         tests.add(dynamicTest(name("1.5.7") + " [control: the message-aware reader accepts it]",
                 () -> assertEquals(1, RdfXmlMessageLog.parse(log, BASE).size())));
-        // every expectation file of §1.5 says the same
+        // every 1.5 expectation file says the same
         for (String id : ids("1.5.")) {
             assertEquals("Parse error.\n", resource(id + ".expected"), id);
         }

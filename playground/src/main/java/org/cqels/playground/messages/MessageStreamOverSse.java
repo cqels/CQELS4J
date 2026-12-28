@@ -17,8 +17,9 @@ import org.eclipse.rdf4j.rio.RDFFormat;
 
 /**
  * Example — an <strong>RDF Message Stream over Server-Sent Events</strong> into CQELS, following
- * §4.1.1 of the W3C RSP CG <a href="https://w3c-cg.github.io/rsp/spec/messages">RDF Messages</a>
- * draft (22 October 2026).
+ * the example in the W3C RSP CG
+ * <a href="https://w3c-cg.github.io/rsp/spec/primer#sse-live-streams">RDF Messages Primer</a>
+ * (15 December 2026).
  *
  * <p>A producer serves the six messages of {@code messages/cabin-temperatures.ttl} as a
  * {@code text/event-stream}: header {@code RDF-Message-Content-Type: application/ld+json}, one

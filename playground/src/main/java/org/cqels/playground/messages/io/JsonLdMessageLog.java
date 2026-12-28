@@ -65,11 +65,12 @@ import org.snakeyaml.engine.v2.schema.CoreSchema;
 
 /**
  * Reads and writes RDF Message Logs in the two JSON-LD based formats of the W3C RSP CG
- * <a href="https://w3c-cg.github.io/rsp/spec/messages">RDF Messages</a> draft (22 October 2026):
- * <strong>NDJSON-LD</strong> (§2.2) and <strong>YAML-LD</strong> (§2.3). Each message comes back as
+ * <a href="https://w3c-cg.github.io/rsp/spec/messages">RDF Messages</a> draft (15 December 2026):
+ * <a href="https://w3c-cg.github.io/rsp/spec/serializations/ndjson-ld">NDJSON-LD</a> and
+ * <a href="https://w3c-cg.github.io/rsp/spec/serializations/yaml-ld">YAML-LD</a>. Each message comes back as
  * one {@code List<Statement>}, one atomic CQELS stream element.
  *
- * <p><strong>NDJSON-LD</strong>, as §2.2 defines it: every line is exactly one JSON object, and
+ * <p><strong>NDJSON-LD</strong>, as its specification defines it: every line is exactly one JSON object, and
  * blank lines are not allowed (a final newline is; so are CRLF line ends and a byte-order mark
  * before the first line). A line is one of
  * <ul>
@@ -82,7 +83,7 @@ import org.snakeyaml.engine.v2.schema.CoreSchema;
  * RDF4J 5.3.3 has an NDJSON-LD parser, but it reads all lines as one document, which shares blank
  * nodes across lines and knows no context messages, so it is not used here.
  *
- * <p><strong>YAML-LD</strong>, as §2.3 proposes it: a YAML stream in which each document is one
+ * <p><strong>YAML-LD</strong>, as its specification proposes it: a YAML stream in which each document is one
  * message, read as a JSON-LD document. The draft marks this format as still under discussion.
  * Choices made here where it is silent:
  * <ul>
@@ -96,7 +97,7 @@ import org.snakeyaml.engine.v2.schema.CoreSchema;
  *       did.</li>
  *   <li>An empty document (such as a {@code ---} with nothing after it) is refused rather than
  *       guessed at; an empty message is written {@code {}}.</li>
- *   <li>No context messages: §2.3 does not define them, so every document stands alone.</li>
+ *   <li>No context messages: the specification does not define them, so every document stands alone.</li>
  * </ul>
  *
  * <p><strong>Both formats.</strong>
@@ -122,10 +123,10 @@ public final class JsonLdMessageLog {
     private JsonLdMessageLog() {
     }
 
-    /** The media type RDF4J uses for NDJSON-LD; the draft asks (§2.2) what it should be. */
+    /** The media type RDF4J uses for NDJSON-LD; the draft asks what it should be. */
     public static final String NDJSON_LD_MEDIA_TYPE = "application/x-ld+ndjson";
 
-    /** The media type §2.3 proposes for a YAML-LD RDF Message Log. */
+    /** The media type the draft proposes for a YAML-LD RDF Message Log. */
     public static final String YAML_LD_MEDIA_TYPE = "application/rdfm+yaml";
 
     private static final JsonMapper JSON = JsonMapper.builder()
@@ -138,7 +139,7 @@ public final class JsonLdMessageLog {
     // ------------------------------------------------------------------------------- NDJSON-LD
 
     /**
-     * Parse an NDJSON-LD RDF Message Log (§2.2).
+     * Parse an NDJSON-LD RDF Message Log.
      *
      * @param log      the whole log
      * @param baseIri  base IRI for relative IRIs
@@ -243,7 +244,7 @@ public final class JsonLdMessageLog {
     // ---------------------------------------------------------------------------------- YAML-LD
 
     /**
-     * Parse a YAML-LD RDF Message Log (§2.3): one message per YAML document.
+     * Parse a YAML-LD RDF Message Log: one message per YAML document.
      *
      * @param contexts remote contexts by URL (may be empty); nothing is fetched over the network
      * @throws IllegalArgumentException if the log is malformed, holds an empty document or a value

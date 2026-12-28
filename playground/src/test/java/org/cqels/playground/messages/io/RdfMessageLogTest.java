@@ -19,7 +19,7 @@ import org.eclipse.rdf4j.rio.RDFFormat;
 import org.junit.jupiter.api.Test;
 
 /**
- * {@link RdfMessageLog} against the examples in the RDF Messages draft (22 October 2026, §2.1),
+ * {@link RdfMessageLog} against the examples in the RDF Messages draft (15 December 2026),
  * plus the edge cases the Turtle/TriG splitter has to get right.
  */
 class RdfMessageLogTest {
@@ -47,7 +47,7 @@ class RdfMessageLogTest {
         return VF.createIRI(s);
     }
 
-    // ------------------------------------------------------------- §2.1.2 examples, N-Triples
+    // ------------------------------------------------------------- "Message delimiters" examples, N-Triples
 
     private static final String NT_A =
             "<http://example.org/message_1> <http://example.org/hasValue> \"Hello, world!\" .\n";
@@ -72,7 +72,7 @@ class RdfMessageLogTest {
         assertEquals(List.of(1, 0, 0), sizes(nt(log)));
     }
 
-    // --------------------------------------------------------- §2.1.2 examples, Turtle and TriG
+    // --------------------------------------------------------- "Message delimiters" examples, Turtle and TriG
 
     @Test
     void trigSpecExampleTwoMessages() {
@@ -114,7 +114,7 @@ class RdfMessageLogTest {
 
     @Test
     void repeatedPrefixOverridesFromThatPointOn() {
-        // §2.1.3's example
+        // the example of "Repeated PREFIX and BASE directives"
         String log = """
                 VERSION "1.2-messages"
                 PREFIX ex: <http://example.org/>
@@ -142,7 +142,7 @@ class RdfMessageLogTest {
                 + "<http://e/s> <http://e/p> 2 .\n")));
     }
 
-    // ---------------------------------------------------------------- blank-node scoping (§1.6)
+    // ---------------------------------------------------------------- blank-node scoping
 
     @Test
     void blankNodeLabelsAreScopedToTheirMessage() {

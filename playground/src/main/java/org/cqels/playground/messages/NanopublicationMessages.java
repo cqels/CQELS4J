@@ -25,9 +25,10 @@ import org.eclipse.rdf4j.rio.RDFFormat;
  * (<a href="https://github.com/cqels/CQELS4J/issues/125">#125</a>,
  * <a href="https://github.com/cqels/CQELS4J/issues/45">#45</a>).
  *
- * <p>The <a href="https://w3c-cg.github.io/rsp/spec/messages">RDF Messages</a> draft (22 October
- * 2026) defines a message as an RDF <em>dataset</em>, and names nanopublications as a use case
- * (§4.6): each nanopublication is one dataset of four named graphs, a head that names the other
+ * <p>The <a href="https://w3c-cg.github.io/rsp/spec/messages">RDF Messages</a> draft (15 December
+ * 2026) defines a message as an RDF <em>dataset</em>, and its
+ * <a href="https://w3c-cg.github.io/rsp/spec/primer#nanopublications">primer</a> names
+ * nanopublications as a use case: each nanopublication is one dataset of four named graphs, a head that names the other
  * three, the assertion, its provenance and its publication info. The log,
  * {@code src/main/resources/messages/battery-nanopubs.trig}, is a TriG message log: a message
  * describing the stream, then four nanopublications assessing the battery state of health of
