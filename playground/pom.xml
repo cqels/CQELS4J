@@ -115,6 +115,15 @@
          packages, so pointing here instead is what makes `mvn compile` work for
          someone who just cloned this repository. -->
     <repositories>
+        <!-- Central first. Maven asks repositories in this order for every artifact, and
+             cqels/maven hosts org.cqels only: listed first, it was asked for every
+             third-party file too, until raw.githubusercontent.com answered 503. -->
+        <repository>
+            <id>central</id>
+            <url>https://repo.maven.apache.org/maven2</url>
+            <releases><enabled>true</enabled></releases>
+            <snapshots><enabled>false</enabled></snapshots>
+        </repository>
         <repository>
             <id>cqels</id>
             <name>CQELS Releases</name>

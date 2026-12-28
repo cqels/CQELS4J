@@ -81,6 +81,7 @@ jobs:
       # that only executes at release time rots unseen, and a gate whose own
       # correctness is never checked is a green tick with nothing behind it.
       - run: scripts/ci/version-truth-gate.test.sh
+      - run: scripts/ci/mvn-retry.test.sh
       - run: scripts/ci/version-truth-gate.sh
 
   # Schedule-staleness detector. A disabled schedule cannot report itself, so
@@ -186,6 +187,10 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: maven
+          # Keyed on this job's own pom. With the default key (every pom) the three Maven jobs
+          # share one cache, which the first to finish fills with only what it needed.
+          cache-dependency-path: playground/pom.xml
+      - run: echo "$PWD/scripts/ci/bin" >> "$GITHUB_PATH"   # mvn, retrying refused downloads
       # Exit 3 means "could not run" (toolchain or mirror unreachable), not "the docs are
       # wrong" -- same convention as the gate's --online tier. Still fails, log says re-run.
       - run: scripts/ci/capability-probe.sh
@@ -216,6 +221,8 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: maven
+          cache-dependency-path: sparql-endpoint/pom.xml
+      - run: echo "$PWD/scripts/ci/bin" >> "$GITHUB_PATH"   # mvn, retrying refused downloads
       - run: mvn -B -f sparql-endpoint/pom.xml package
       - run: sparql-endpoint/scripts/smoke.sh
       # ubuntu-latest runners ship Docker with BuildKit, which the Dockerfile's cache
@@ -234,4 +241,8 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: maven
+          cache-dependency-path: |
+            mcp-server/pom.xml
+            sparql-endpoint/pom.xml
+      - run: echo "$PWD/scripts/ci/bin" >> "$GITHUB_PATH"   # mvn, retrying refused downloads
       - run: scripts/ci/version-truth-gate.sh --deep

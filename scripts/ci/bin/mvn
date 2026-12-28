@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# `mvn` for CI: the real Maven, run again when a download failed. CI puts this directory
+# first on PATH, so every script that calls `mvn` gets it without knowing.
+#
+# Maven's own retries do not cover this. It retries 429 and 503, but it obeys the server's
+# Retry-After header, and with `Retry-After: 0` it spends every attempt within a
+# fraction of a second. The wait has to happen out here.
+#
+# Only "Could not transfer artifact" (the server refused or broke off) is retried. A
+# compile error, a failed test or an artifact that does not exist fails at once, as before.
+# The output passes through unchanged; notes about a retry go to stderr.
+#
+#   MVN_RETRY_DELAYS  seconds to wait before each further attempt (default "30 60")
+set -u
+
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+real=
+IFS=: read -ra dirs <<< "$PATH"
+for d in "${dirs[@]}"; do
+  [ -x "$d/mvn" ] && [ "$(cd "$d" && pwd)" != "$here" ] && { real="$d/mvn"; break; }
+done
+[ -n "$real" ] || { echo "mvn (CI wrapper): no Maven on PATH behind $here" >&2; exit 127; }
+
+log=$(mktemp)
+trap 'rm -f "$log"' EXIT
+for delay in ${MVN_RETRY_DELAYS-30 60} last; do
+  "$real" "$@" | tee "$log"
+  rc=${PIPESTATUS[0]}
+  if [ "$rc" -eq 0 ] || [ "$delay" = last ] || ! grep -q 'Could not transfer artifact' "$log"; then
+    exit "$rc"
+  fi
+  echo "mvn (CI wrapper): a download failed; trying again in ${delay} s" >&2
+  sleep "$delay"
+done
