@@ -32,12 +32,13 @@ does exactly two things — in an order that leaves no startup race:
    which `recall_memory {text: "Route"}` returns the seeded `svc:route` facts).
 
 The server stops when its client does: once stdin is closed it exits with status 0, and SIGTERM
-stops it too. It also exits, with status 1, if a line on stdin is not a JSON-RPC message, because
-the MCP SDK reads nothing after one.
+stops it too. A line on stdin that is not a JSON-RPC message is logged to stderr and ignored.
 
 The per-launch temp store keeps demo semantics **ephemeral** (a fresh world each run — the
-directory is removed on every one of those exits and after a failed start, though not after
-`kill -9`; two launches can never collide on a store lock). Set
+directory is removed on both of those exits and after a failed start, though not after `kill -9`;
+two launches can never collide on a store lock). With a temp store the server exits within about
+2 seconds even if a query is still running; a kept store is always closed properly first, which
+took about 20 seconds with such a query. Set
 `CQELS_FLEET_STORE_DIR=/some/dir` to keep the store — facts and saved procedures then survive
 restarts (re-seeding an existing store is idempotent). Since `2.0.0-alpha.24` RDF4J 5.3.3 opens the
 store, an older one without conversion; back that up first. The embedded server also supports a
@@ -165,8 +166,9 @@ scripts/smoke.sh
 ```
 
 Then it closes stdin, as an MCP client does when it is done, and checks that the server exits by
-itself and removes its temp store. If the server exits early or stops answering, the script fails
-at once and prints the server's stderr; [`scripts/smoke.test.sh`](scripts/smoke.test.sh) tests that.
+itself and removes its temp store. If the server exits early the script fails at once, and if it
+stops answering, within `SMOKE_TIMEOUT` (45 seconds); either way it prints the server's stderr.
+[`scripts/smoke.test.sh`](scripts/smoke.test.sh) tests that.
 
 If you drive the server by hand, keep stdin open until the last answer has arrived: a request still
 being worked on when stdin closes is not answered.

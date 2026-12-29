@@ -31,13 +31,13 @@ import java.util.concurrent.CancellationException;
  *   <li>build a {@link CqelsMcpServerConfig} pointing {@code rdfStorePath} at the same
  *       directory and {@link CqelsMcpServer#start() start} the server — it reopens the store,
  *       so the world is in place before the stdio transport comes up;</li>
- *   <li>let the transport read stdin only once the server is fully started ({@link StdinWatch}).
+ *   <li>let the transport read stdin only once the server is fully started ({@link ClientInput}).
  *       No startup race: even a client's very first request sees every tool and the seed.</li>
  * </ol>
  *
  * <p><strong>When it stops.</strong> The process ends when its client does: it exits with status 0
- * once stdin is closed ({@link StdinWatch}), and SIGTERM stops it too. Every way out, a failed start
- * included, goes through {@link FleetServer#close()}, which closes the server and then deletes a
+ * once stdin is closed ({@link ClientInput}), and SIGTERM stops it too. Each of these, and a failed
+ * start, goes through {@link FleetServer#close()}, which closes the server and then deletes a
  * temp store; a directory named by {@code CQELS_FLEET_STORE_DIR} is kept.
  *
  * <p>{@code CQELS_MCP_ACCESS_POLICY} and {@code CQELS_MCP_ACCESS_POLICY_TOOL} work as they do for
@@ -116,19 +116,20 @@ public final class FleetMcpServerLauncher {
 
     public static void main(String[] args) {
         // Installed before the server exists: its stdio transport takes System.in as it starts.
-        StdinWatch stdin = new StdinWatch(System.in);
+        ClientInput stdin = new ClientInput(System.in);
         System.setIn(stdin);
 
-        // The one cleanup path. Registered before anything is created, and run by every exit: the
-        // System.exit below, SIGTERM and Ctrl-C.
+        // Registered before anything is created: SIGTERM and Ctrl-C can come at any time.
         FleetServer server = new FleetServer(FleetMcpServerLauncher::seedFleetWorld, FleetServer.Embedded::of);
         Runtime.getRuntime().addShutdownHook(new Thread(server::close, "fleet-shutdown"));
 
-        System.exit(run(server, stdin));
+        int status = run(server, stdin);
+        server.close();   // here, not in the hook, where RDF4J's own hook drops the store lock meanwhile
+        System.exit(status);
     }
 
     /** Starts the server and waits until its client is gone; returns the exit status. */
-    private static int run(FleetServer server, StdinWatch stdin) {
+    private static int run(FleetServer server, ClientInput stdin) {
         try {
             // Everything not set here keeps the demo-friendly defaults: stdio transport, semantic
             // search on, buffered stream queries.
@@ -146,11 +147,7 @@ public final class FleetMcpServerLauncher {
                     ephemeral ? " (per-launch temp store; set " + ENV_STORE_DIR + " to persist)" : "");
 
             stdin.open();   // not before: the transport is up earlier than the tools are
-            if (stdin.awaitEnd() == StdinWatch.End.ABANDONED) {
-                logger.error("The MCP transport stopped reading stdin, which it does after a line that is not a "
-                        + "JSON-RPC message. It cannot serve another request, so the server is stopping");
-                return 1;
-            }
+            stdin.awaitEnd();
             logger.info("The client closed stdin; stopping");
             return 0;
         } catch (CancellationException e) {

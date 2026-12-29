@@ -100,7 +100,51 @@ class FleetServerTest {
         };
         FleetServer server = new FleetServer(seeder, config -> fake);
         server.start(CqelsMcpServerConfig.builder(), null);
-        assertThrows(IllegalStateException.class, server::close);
+        server.close();
+        assertGone(server);
+    }
+
+    @Test
+    void aBusyServerDoesNotHoldUpDeletingATempStore() throws Exception {
+        CountDownLatch queryDone = new CountDownLatch(1);
+        fake.onClose = () -> await(queryDone);
+        FleetServer server = new FleetServer(seeder, config -> fake);
+        server.start(CqelsMcpServerConfig.builder(), null);
+        CompletableFuture.runAsync(server::close).get(8, TimeUnit.SECONDS);   // await() gives up after 10
+        assertGone(server);
+        queryDone.countDown();
+    }
+
+    @Test
+    void aBusyServerIsWaitedForWhenTheStoreIsKept(@TempDir Path kept) throws Exception {
+        CountDownLatch queryDone = new CountDownLatch(1);
+        fake.onClose = () -> await(queryDone);
+        FleetServer server = new FleetServer(seeder, config -> fake);
+        server.start(CqelsMcpServerConfig.builder(), kept);
+        CompletableFuture<Void> close = CompletableFuture.runAsync(server::close);
+        assertThrows(TimeoutException.class, () -> close.get(2_500, TimeUnit.MILLISECONDS));
+        queryDone.countDown();
+        close.get(10, TimeUnit.SECONDS);
+        assertTrue(Files.exists(kept.resolve("data")));
+    }
+
+    @Test
+    void aStartThatFailsBecauseOfTheShutdownIsACancellation() throws Exception {
+        CountDownLatch starting = new CountDownLatch(1);
+        CountDownLatch closing = new CountDownLatch(1);
+        fake.onStart = () -> {
+            starting.countDown();
+            await(closing);
+            throw new IllegalStateException("Shutdown in progress");
+        };
+        FleetServer server = new FleetServer(seeder, config -> fake);
+        CompletableFuture<Throwable> start = CompletableFuture.supplyAsync(() -> failureOf(server));
+        await(starting);
+        CompletableFuture<Void> close = CompletableFuture.runAsync(server::close);
+        assertThrows(TimeoutException.class, () -> close.get(300, TimeUnit.MILLISECONDS));
+        closing.countDown();
+        assertEquals(CancellationException.class, start.get(10, TimeUnit.SECONDS).getClass());
+        close.get(10, TimeUnit.SECONDS);
         assertGone(server);
     }
 

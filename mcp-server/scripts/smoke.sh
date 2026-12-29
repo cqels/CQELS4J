@@ -12,13 +12,13 @@
 # itself with status 0 and removes its temp store; then asserts expected substrings, and that
 # stdout carried ONLY JSON-RPC frames.
 #
-# A server that exits early or stops answering fails the test at once, with the server's stderr
-# and the transcript. scripts/smoke.test.sh tests that.
+# A server that exits early fails the test at once, and one that stops answering within
+# SMOKE_TIMEOUT; both print the server's stderr and the transcript. scripts/smoke.test.sh tests that.
 #
 # Usage: scripts/smoke.sh   (builds target/cqels-mcp-server.jar if missing)
 #        SMOKE_TRANSCRIPT=/path/to/file scripts/smoke.sh   keeps the raw JSON-RPC transcript
 #        SMOKE_JAR=/path/to/jar scripts/smoke.sh           tests another jar
-#        SMOKE_TIMEOUT=90 scripts/smoke.sh                 seconds the whole session may take
+#        SMOKE_TIMEOUT=45 scripts/smoke.sh                 seconds the whole session may take
 #        SMOKE_EXIT_WAIT=15 scripts/smoke.sh               seconds to exit after stdin closes
 
 set -u
@@ -57,7 +57,7 @@ EV=https://example.org/fleet/vehicle/EV-7Q2
 VSS_SPEED=https://covesa.global/vss#Speed
 XSD_INT=http://www.w3.org/2001/XMLSchema#integer
 
-DEADLINE=$((SECONDS + ${SMOKE_TIMEOUT:-90}))
+DEADLINE=$((SECONDS + ${SMOKE_TIMEOUT:-45}))
 
 diagnose() {
   echo "--- transcript (stdout), last 20 lines"; tail -n 20 "$OUT" | cut -c1-500
@@ -85,7 +85,7 @@ await() { # id — wait for the response, and fail at once if it can no longer c
       diagnose; exit 1
     fi
     if [ "$SECONDS" -ge "$DEADLINE" ]; then
-      echo "FAIL: no answer to request $1 within the ${SMOKE_TIMEOUT:-90} s the session may take"
+      echo "FAIL: no answer to request $1 within the ${SMOKE_TIMEOUT:-45} s the session may take"
       diagnose; exit 1
     fi
     sleep 0.1

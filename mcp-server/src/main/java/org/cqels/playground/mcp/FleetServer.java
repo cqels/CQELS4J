@@ -2,6 +2,8 @@ package org.cqels.playground.mcp;
 
 import org.cqels.mcp.server.CqelsMcpServer;
 import org.cqels.mcp.server.CqelsMcpServerConfig;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -19,8 +21,9 @@ import java.util.function.ToIntFunction;
  * {@code close()} as a shutdown hook <em>before</em> {@code start()} creates anything, so end of
  * input, a failed start and SIGTERM all clean up the same way.
  *
- * <p>{@code start()} runs in steps and {@code close()} waits for the step in progress. A signal
- * during start-up therefore never deletes a store that is still being written.
+ * <p>{@code start()} runs in steps, and {@code close()} waits up to {@value #STEP_WAIT_SECONDS} s
+ * for the step in progress, so that a signal during start-up does not delete a store while it is
+ * being written.
  */
 final class FleetServer implements AutoCloseable {
 
@@ -44,6 +47,16 @@ final class FleetServer implements AutoCloseable {
 
     /** How long {@link #close()} waits for a step of {@link #start}; a normal start takes 1-2 s in all. */
     private static final long STEP_WAIT_SECONDS = 10;
+
+    /**
+     * How long {@link #close()} lets the server take before it deletes a temp store anyway. Normally
+     * the server closes in about 0.1 s, but RDF4J waits some 20 s for a query still running (measured), while
+     * MCP clients kill a server a few seconds after closing its stdin, which would leave the store
+     * behind. A kept store gets all the time it needs, since closing it is what flushes it.
+     */
+    private static final long TEMP_STORE_CLOSE_MILLIS = 1_500;
+
+    private static final Logger logger = LoggerFactory.getLogger(FleetServer.class);
 
     private final ToIntFunction<Path> seeder;
     private final Function<CqelsMcpServerConfig, Embedded> factory;
@@ -71,6 +84,20 @@ final class FleetServer implements AutoCloseable {
      * @throws CancellationException if {@link #close()} was called meanwhile
      */
     int start(CqelsMcpServerConfig.Builder config, Path keptStore) throws IOException {
+        try {
+            return startSteps(config, keptStore);
+        } catch (CancellationException e) {
+            throw e;
+        } catch (IOException | RuntimeException | Error e) {
+            if (closing) {
+                // for example RDF4J, refused a shutdown hook because the JVM is already exiting
+                throw (CancellationException) new CancellationException("the server is shutting down").initCause(e);
+            }
+            throw e;
+        }
+    }
+
+    private int startSteps(CqelsMcpServerConfig.Builder config, Path keptStore) throws IOException {
         int seeded;
         beginStep();
         try {
@@ -107,7 +134,7 @@ final class FleetServer implements AutoCloseable {
         return storeDir;
     }
 
-    /** Closes the server, then deletes the store if it was a temp directory. Safe to call again. */
+    /** Closes the server, then deletes the store if it was a temp directory. Never throws; safe to call again. */
     @Override
     public void close() {
         closing = true;
@@ -123,19 +150,38 @@ final class FleetServer implements AutoCloseable {
                 return;
             }
             closed = true;
-            try {
-                if (server != null) {
-                    server.close();
-                }
-            } finally {
-                if (ownedDir != null) {
-                    deleteRecursively(ownedDir);
-                }
+            closeServer();
+            if (ownedDir != null) {
+                deleteRecursively(ownedDir);
             }
         } finally {
             if (locked) {
                 step.unlock();
             }
+        }
+    }
+
+    private void closeServer() {
+        Embedded s = server;
+        if (s == null) {
+            return;
+        }
+        Thread closer = new Thread(() -> {
+            try {
+                s.close();
+            } catch (Throwable t) {
+                logger.warn("Closing the server failed", t);
+            }
+        }, "fleet-close");
+        closer.setDaemon(true);
+        closer.start();
+        try {
+            closer.join(ownedDir == null ? 0 : TEMP_STORE_CLOSE_MILLIS);   // 0: as long as it takes
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        if (closer.isAlive()) {
+            logger.info("The server is still busy; exiting without waiting for it, since its store is temporary");
         }
     }
 

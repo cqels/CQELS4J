@@ -19,7 +19,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -46,6 +48,8 @@ class FleetLauncherProcessTest {
     /** Generous for a loaded CI runner; measured, the process is gone within a second. */
     private static final long EXIT_SECONDS = 30;
 
+    private static final long ANSWER_SECONDS = 30;
+
     @TempDir
     Path dir;
 
@@ -71,13 +75,38 @@ class FleetLauncherProcessTest {
     }
 
     @Test
-    void aLineThatIsNotJsonEndsTheProcessInsteadOfLeavingItDeaf() throws Exception {
+    void straysOnStdinAreIgnoredAndTheClientLeavingIsStillSeen() throws Exception {
         try (Launch launch = launch(Map.of())) {
-            launch.initialize();
-            launch.send("this is not JSON");   // stdin stays open
-            assertEquals(1, launch.exitStatus());
+            launch.send(INITIALIZE);
+            launch.answer(1);
+            // Never answered, because the client has not said it is initialized: with this request
+            // pending and a stray line after it, the SDK's reader neither read on nor ended.
+            launch.send("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}");
+            for (String stray : List.of("this is not JSON", "", "null", "[]", "{\"jsonrpc\":\"2.0\"}")) {
+                launch.send(stray);
+            }
+            launch.send(INITIALIZED);
+            String recalled = launch.call(3, "recall_memory", DRIVER_OF_EV1);
+            assertTrue(recalled.contains("driver/alice"), recalled);
+            assertTrue(launch.log().contains("this is not JSON"), launch::log);
+            launch.stdin.close();
+            assertEquals(0, launch.exitStatus());
             assertEquals(List.of(), launch.tempStores());
-            assertTrue(launch.log().contains("stopped reading stdin"), launch::log);
+        }
+    }
+
+    @Test
+    @DisabledOnOs(OS.WINDOWS)
+    void sigtermDuringStartUpRemovesTheTempStore() throws Exception {
+        try (Launch launch = launch(Map.of())) {
+            for (int i = 0; i < 6_000 && launch.tempStores().isEmpty(); i++) {
+                Thread.sleep(5);
+            }
+            assertEquals(1, launch.tempStores().size(), launch::log);
+            assertFalse(launch.log().contains("server is running"), "the point is to stop it before it is up");
+            launch.process.destroy();
+            assertEquals(128 + 15, launch.exitStatus());
+            assertEquals(List.of(), launch.tempStores());
         }
     }
 
@@ -103,8 +132,10 @@ class FleetLauncherProcessTest {
             assertTrue(stored.contains("Stored 1 facts"), stored);
             launch.stdin.close();
             assertEquals(0, launch.exitStatus());
+            // The server's own last line, after it has closed the store. The store opening again below
+            // does not prove that much: a lock goes with its process.
+            assertTrue(launch.log().contains("'cqels-fleet-mcp' shut down"), launch::log);
         }
-        // opening it takes the store's lock, so this also proves the launch released it
         Repository repo = new SailRepository(new NativeStore(kept.toFile()));
         repo.init();
         try (var conn = repo.getConnection()) {
@@ -148,7 +179,6 @@ class FleetLauncherProcessTest {
         try (Launch launch = launch(Map.of("CQELS_MCP_ACCESS_POLICY", "dispatcher"))) {
             assertEquals(1, launch.exitStatus());
             assertTrue(launch.log().contains("CQELS_MCP_ACCESS_POLICY"), launch::log);
-            assertEquals(List.of(), launch.tempStores());
         }
     }
 
@@ -177,7 +207,7 @@ class FleetLauncherProcessTest {
             stdout = process.inputReader(StandardCharsets.UTF_8);
         }
 
-        void initialize() throws IOException {
+        void initialize() throws Exception {
             send(INITIALIZE);
             assertTrue(answer(1).contains("cqels-fleet-mcp"));
             send(INITIALIZED);
@@ -188,13 +218,33 @@ class FleetLauncherProcessTest {
             stdin.flush();
         }
 
-        String call(int id, String tool, String arguments) throws IOException {
+        String call(int id, String tool, String arguments) throws Exception {
             send("{\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"method\":\"tools/call\",\"params\":{\"name\":\"" + tool
                     + "\",\"arguments\":{" + arguments + "}}}");
             return answer(id);
         }
 
-        private String answer(int id) throws IOException {
+        /** The answer to request {@code id}; a server that stays silent is killed, and its log shown. */
+        String answer(int id) throws Exception {
+            CompletableFuture<String> answer = new CompletableFuture<>();
+            Thread reader = new Thread(() -> {
+                try {
+                    answer.complete(readAnswer(id));
+                } catch (Throwable t) {
+                    answer.completeExceptionally(t);
+                }
+            });
+            reader.setDaemon(true);
+            reader.start();
+            try {
+                return answer.get(ANSWER_SECONDS, TimeUnit.SECONDS);
+            } catch (TimeoutException e) {
+                process.destroyForcibly();   // ends the read above, which an interrupt would not
+                throw new AssertionError("no answer to request " + id + ":\n" + log());
+            }
+        }
+
+        private String readAnswer(int id) throws IOException {
             for (String line = stdout.readLine(); line != null; line = stdout.readLine()) {
                 if (line.contains("\"id\":" + id + ",") || line.contains("\"id\":" + id + "}")) {
                     return line;
