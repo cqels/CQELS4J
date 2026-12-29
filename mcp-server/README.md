@@ -31,8 +31,13 @@ does exactly two things — in an order that leaves no startup race:
    (measured: "Semantic index rebuilt from the RDF store: 43 statement(s) indexed", after
    which `recall_memory {text: "Route"}` returns the seeded `svc:route` facts).
 
+The server stops when its client does: once stdin is closed it exits with status 0, and SIGTERM
+stops it too. It also exits, with status 1, if a line on stdin is not a JSON-RPC message, because
+the MCP SDK reads nothing after one.
+
 The per-launch temp store keeps demo semantics **ephemeral** (a fresh world each run — the
-directory is removed on shutdown, and two launches can never collide on a store lock). Set
+directory is removed on every one of those exits and after a failed start, though not after
+`kill -9`; two launches can never collide on a store lock). Set
 `CQELS_FLEET_STORE_DIR=/some/dir` to keep the store — facts and saved procedures then survive
 restarts (re-seeding an existing store is idempotent). Since `2.0.0-alpha.24` RDF4J 5.3.3 opens the
 store, an older one without conversion; back that up first. The embedded server also supports a
@@ -93,11 +98,20 @@ Enumerated from a live `tools/list` against this jar.
 | `recall_decisions` | Find recorded decisions by time range / policy / override flag. |
 
 Since `2.0.0-alpha.24` the server does not offer its access-policy tool by default, because any
-client could have granted itself every label with it, and this launcher does not turn it on. Set a
-policy in the server's configuration instead: `CqelsMcpServerConfig.builder().accessPolicy(role,
-labels)`, or `CQELS_MCP_ACCESS_POLICY` for the published jar
-([LANGGRAPH.md §9](LANGGRAPH.md#9-per-user-memory-and-governance)). Any active policy fail-closes the
-read surface.
+client could have granted itself every label with it. Set a policy when you start the server
+instead, with the same variables as the published jar
+([LANGGRAPH.md §9](LANGGRAPH.md#9-per-user-memory-and-governance)):
+
+- `CQELS_MCP_ACCESS_POLICY` is `role=label,label;role=label`. The label `*` also grants statements
+  that have no label, and the seeded fleet has none, so use for example `dispatcher=*`.
+- `CQELS_MCP_ACCESS_POLICY_TOOL=true` offers `set_access_policy` after all, to every client.
+
+The system properties `cqels.mcp.accessPolicy` and `cqels.mcp.accessPolicyTool` win over them, and a
+malformed value refuses the start. Any active policy fail-closes the read surface. Measured with
+`dispatcher=*;guest=public`: `recall_memory` with `role: "dispatcher"` returns the seeded facts, with
+`role: "guest"` or no role it returns none, and `query` is refused. The caller names its own role, so
+this separates cooperating clients, not hostile ones. A policy is stored with the facts: with
+`CQELS_FLEET_STORE_DIR` it stays in force after you unset the variable.
 
 **Resources (9 + 1 template):** `cqels://engine/status`, `cqels://kg/stats`,
 `cqels://kg/namespaces`, `cqels://streams`, `cqels://queries`,
@@ -150,9 +164,12 @@ scripts/smoke.sh
 # SMOKE OK
 ```
 
-The server is **long-running** — like a real MCP client, the script holds the connection open
-and terminates the process when done. If you drive it by hand, follow the same pattern
-(background the pipeline, `kill` when finished).
+Then it closes stdin, as an MCP client does when it is done, and checks that the server exits by
+itself and removes its temp store. If the server exits early or stops answering, the script fails
+at once and prints the server's stderr; [`scripts/smoke.test.sh`](scripts/smoke.test.sh) tests that.
+
+If you drive the server by hand, keep stdin open until the last answer has arrived: a request still
+being worked on when stdin closes is not answered.
 
 ## Use it from an MCP client
 
