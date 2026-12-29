@@ -14,6 +14,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.ToIntFunction;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -126,6 +127,71 @@ class FleetServerTest {
         queryDone.countDown();
         close.get(10, TimeUnit.SECONDS);
         assertTrue(Files.exists(kept.resolve("data")));
+    }
+
+    @Test
+    void aSecondCloseWaitsForTheFirstHoweverLongItTakes(@TempDir Path kept) throws Exception {
+        CountDownLatch closing = new CountDownLatch(1);
+        CountDownLatch queryDone = new CountDownLatch(1);
+        fake.onClose = () -> {
+            closing.countDown();
+            await(queryDone);
+        };
+        FleetServer server = new FleetServer(seeder, config -> fake, 50);
+        server.start(CqelsMcpServerConfig.builder(), kept);
+        CompletableFuture<Void> main = CompletableFuture.runAsync(server::close);
+        await(closing);
+        CompletableFuture<Void> hook = CompletableFuture.runAsync(server::close);
+        assertThrows(TimeoutException.class, () -> hook.get(500, TimeUnit.MILLISECONDS),
+                "the JVM ends when its hook returns, and the store is still being closed");
+        queryDone.countDown();
+        hook.get(10, TimeUnit.SECONDS);
+        main.get(10, TimeUnit.SECONDS);
+        assertEquals(1, fake.closes);
+    }
+
+    @Test
+    void aStartThatHangsDoesNotStopTheClose() throws Exception {
+        CountDownLatch starting = new CountDownLatch(1);
+        CountDownLatch never = new CountDownLatch(1);
+        fake.onStart = () -> {
+            starting.countDown();
+            await(never);
+        };
+        FleetServer server = new FleetServer(seeder, config -> fake, 50);
+        CompletableFuture<Throwable> start = CompletableFuture.supplyAsync(() -> failureOf(server));
+        await(starting);
+        CompletableFuture.runAsync(server::close).get(8, TimeUnit.SECONDS);   // await() gives up after 10
+        assertGone(server);
+        never.countDown();
+    }
+
+    @Test
+    void aTempStoreIsDeletedWhileTheServerStillChangesIt() throws Exception {
+        AtomicBoolean stop = new AtomicBoolean();
+        CountDownLatch stopped = new CountDownLatch(1);
+        fake.onClose = () -> {
+            // files come and go until well into the deletion, which starts after 1.5 s
+            long end = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(1_550);
+            for (int i = 0; !stop.get() && (System.nanoTime() < end || Files.exists(seeder.dir)); i++) {
+                try {
+                    Path file = seeder.dir.resolve("wal-" + i % 50);
+                    Files.deleteIfExists(file);
+                    if (System.nanoTime() < end) {
+                        Files.writeString(file, "x");
+                    }
+                } catch (IOException ignored) {
+                    // the directory is going away
+                }
+            }
+            stopped.countDown();
+        };
+        FleetServer server = new FleetServer(seeder, config -> fake);
+        server.start(CqelsMcpServerConfig.builder(), null);
+        server.close();
+        stop.set(true);
+        await(stopped);
+        assertGone(server);
     }
 
     @Test

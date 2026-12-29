@@ -6,11 +6,14 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Comparator;
 import java.util.concurrent.CancellationException;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Function;
 import java.util.function.ToIntFunction;
@@ -48,6 +51,9 @@ final class FleetServer implements AutoCloseable {
     /** How long {@link #close()} waits for a step of {@link #start}; a normal start takes 1-2 s in all. */
     private static final long STEP_WAIT_SECONDS = 10;
 
+    private static final int DELETE_PASSES = 6;
+    private static final long DELETE_PAUSE_MILLIS = 100;
+
     /**
      * How long {@link #close()} lets the server take before it deletes a temp store anyway. Normally
      * the server closes in about 0.1 s, but RDF4J waits some 20 s for a query still running (measured), while
@@ -60,18 +66,26 @@ final class FleetServer implements AutoCloseable {
 
     private final ToIntFunction<Path> seeder;
     private final Function<CqelsMcpServerConfig, Embedded> factory;
+    private final long stepWaitMillis;
 
     private final ReentrantLock step = new ReentrantLock();
     private volatile boolean closing;
-    private volatile boolean closed;
+    private final AtomicBoolean claimed = new AtomicBoolean();
+    private final CountDownLatch closed = new CountDownLatch(1);
     private volatile Path storeDir;
     /** The store directory if this launch created it, and so must delete it; null for a kept store. */
     private volatile Path ownedDir;
     private volatile Embedded server;
 
     FleetServer(ToIntFunction<Path> seeder, Function<CqelsMcpServerConfig, Embedded> factory) {
+        this(seeder, factory, TimeUnit.SECONDS.toMillis(STEP_WAIT_SECONDS));
+    }
+
+    /** For tests: with another limit on how long {@link #close()} waits for a start step. */
+    FleetServer(ToIntFunction<Path> seeder, Function<CqelsMcpServerConfig, Embedded> factory, long stepWaitMillis) {
         this.seeder = seeder;
         this.factory = factory;
+        this.stepWaitMillis = stepWaitMillis;
     }
 
     /**
@@ -134,22 +148,30 @@ final class FleetServer implements AutoCloseable {
         return storeDir;
     }
 
-    /** Closes the server, then deletes the store if it was a temp directory. Never throws; safe to call again. */
+    /**
+     * Closes the server, then deletes the store if it was a temp directory. Never throws. A second
+     * call does nothing but wait for the first to finish, so that a signal cannot end the process
+     * while a kept store is being closed.
+     */
     @Override
     public void close() {
         closing = true;
+        if (!claimed.compareAndSet(false, true)) {
+            try {
+                closed.await();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            return;
+        }
         boolean locked = false;
         try {
             // Bounded: a start that hangs must not make the process ignore SIGTERM.
-            locked = step.tryLock(STEP_WAIT_SECONDS, TimeUnit.SECONDS);
+            locked = step.tryLock(stepWaitMillis, TimeUnit.MILLISECONDS);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
         try {
-            if (closed) {
-                return;
-            }
-            closed = true;
             closeServer();
             if (ownedDir != null) {
                 deleteRecursively(ownedDir);
@@ -158,6 +180,7 @@ final class FleetServer implements AutoCloseable {
             if (locked) {
                 step.unlock();
             }
+            closed.countDown();
         }
     }
 
@@ -185,18 +208,33 @@ final class FleetServer implements AutoCloseable {
         }
     }
 
-    /** Best-effort recursive delete of the per-launch temp store (children before parents). */
+    /**
+     * Deletes the per-launch temp store, children before parents. In more than one pass if need be:
+     * a server that is still busy may be adding and removing files meanwhile.
+     */
     private static void deleteRecursively(Path dir) {
-        try (var paths = Files.walk(dir)) {
-            paths.sorted(Comparator.reverseOrder()).forEach(p -> {
+        for (int pass = 1; pass <= DELETE_PASSES && Files.exists(dir); pass++) {
+            try (var paths = Files.walk(dir)) {
+                paths.sorted(Comparator.reverseOrder()).forEach(p -> {
+                    try {
+                        Files.deleteIfExists(p);
+                    } catch (IOException ignored) {
+                        // the next pass tries again
+                    }
+                });
+            } catch (IOException | UncheckedIOException ignored) {
+                // a file went away during the walk; the next pass starts afresh
+            }
+            if (pass < DELETE_PASSES && Files.exists(dir)) {
                 try {
-                    Files.deleteIfExists(p);
-                } catch (IOException ignored) {
-                    // best-effort cleanup of a temp dir
+                    Thread.sleep(DELETE_PAUSE_MILLIS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
                 }
-            });
-        } catch (IOException ignored) {
-            // best-effort cleanup of a temp dir
+            }
+        }
+        if (Files.exists(dir)) {
+            logger.warn("Could not delete the temp store {}", dir);
         }
     }
 }

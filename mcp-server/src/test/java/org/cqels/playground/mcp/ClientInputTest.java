@@ -62,6 +62,18 @@ class ClientInputTest {
     }
 
     @Test
+    void anythingElseThatStopsTheReadingIsNotTakenForTheClientLeaving() {
+        ClientInput input = new ClientInput(new InputStream() {
+            @Override public int read() {
+                throw new OutOfMemoryError("as for a line too long for the heap");
+            }
+        });
+        input.open();
+        assertEquals(OutOfMemoryError.class,
+                assertThrows(IllegalStateException.class, input::awaitEnd).getCause().getClass());
+    }
+
+    @Test
     void nothingIsHandedOnBeforeItIsOpened() throws Exception {
         ClientInput input = new ClientInput(stream(NOTICE));
         CompletableFuture<Integer> read = CompletableFuture.supplyAsync(() -> {

@@ -46,6 +46,7 @@ final class ClientInput extends InputStream {
     /** Unbounded, like the queue the SDK puts every message in as soon as it has read it. */
     private final BlockingQueue<byte[]> lines = new LinkedBlockingQueue<>();
     private final CountDownLatch ended = new CountDownLatch(1);
+    private volatile Throwable failure;
 
     // the line being read; used by the transport's reading thread only
     private byte[] line = {};
@@ -62,9 +63,17 @@ final class ClientInput extends InputStream {
         pump.start();
     }
 
-    /** Blocks until the client has closed stdin, whatever the server is doing with earlier requests. */
+    /**
+     * Blocks until the client has closed stdin, whatever the server is doing with earlier requests.
+     *
+     * @throws IllegalStateException if reading stopped for another reason, such as a line too long
+     *                               for the heap
+     */
     void awaitEnd() throws InterruptedException {
         ended.await();
+        if (failure != null) {
+            throw new IllegalStateException("reading stdin failed", failure);
+        }
     }
 
     private void pump() {
@@ -77,6 +86,8 @@ final class ClientInput extends InputStream {
             }
         } catch (IOException e) {
             logger.warn("Reading stdin failed; treating it as closed", e);
+        } catch (Throwable t) {
+            failure = t;
         } finally {
             lines.add(END);
             ended.countDown();

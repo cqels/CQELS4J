@@ -132,9 +132,10 @@ class FleetLauncherProcessTest {
             assertTrue(stored.contains("Stored 1 facts"), stored);
             launch.stdin.close();
             assertEquals(0, launch.exitStatus());
-            // The server's own last line, after it has closed the store. The store opening again below
-            // does not prove that much: a lock goes with its process.
-            assertTrue(launch.log().contains("'cqels-fleet-mcp' shut down"), launch::log);
+            // The server's own last line, after it has closed the store, comes before the JVM starts to
+            // exit. The store opening again below does not prove that: a lock goes with its process.
+            int storeClosed = launch.log().indexOf("'cqels-fleet-mcp' shut down");
+            assertTrue(storeClosed >= 0 && storeClosed < launch.log().indexOf("Exiting with status 0"), launch::log);
         }
         Repository repo = new SailRepository(new NativeStore(kept.toFile()));
         repo.init();

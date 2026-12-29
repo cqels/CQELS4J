@@ -123,9 +123,14 @@ public final class FleetMcpServerLauncher {
         FleetServer server = new FleetServer(FleetMcpServerLauncher::seedFleetWorld, FleetServer.Embedded::of);
         Runtime.getRuntime().addShutdownHook(new Thread(server::close, "fleet-shutdown"));
 
-        int status = run(server, stdin);
-        server.close();   // here, not in the hook, where RDF4J's own hook drops the store lock meanwhile
-        System.exit(status);
+        int status = 1;
+        try {
+            status = run(server, stdin);
+            server.close();   // here, not in the hook, where RDF4J's own hook drops the store lock meanwhile
+            logger.info("Exiting with status {}", status);
+        } finally {
+            System.exit(status);
+        }
     }
 
     /** Starts the server and waits until its client is gone; returns the exit status. */
@@ -156,7 +161,7 @@ public final class FleetMcpServerLauncher {
             Thread.currentThread().interrupt();
             return 1;
         } catch (Throwable t) {
-            logger.error("Fatal error starting the CQELS fleet MCP server", t);
+            logger.error("Fatal error; the CQELS fleet MCP server is stopping", t);
             return 1;
         }
     }
