@@ -195,6 +195,33 @@ class FleetServerTest {
     }
 
     @Test
+    void filesThatVanishDuringTheDeletionDoNotStopIt() throws Exception {
+        fake.onClose = () -> {
+            try {
+                Thread.sleep(1_500);   // as long as close() waits, so that both delete at once
+                for (int i = 0; i < 4_000; i++) {
+                    Files.deleteIfExists(seeder.dir.resolve("index-" + i));
+                }
+            } catch (IOException | InterruptedException e) {
+                throw new AssertionError(e);
+            }
+        };
+        FleetServer server = new FleetServer(dir -> {
+            try {
+                for (int i = 0; i < 4_000; i++) {
+                    Files.writeString(dir.resolve("index-" + i), "x");
+                }
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+            return seeder.applyAsInt(dir);
+        }, config -> fake);
+        server.start(CqelsMcpServerConfig.builder(), null);
+        server.close();
+        assertGone(server);
+    }
+
+    @Test
     void aStartThatFailsBecauseOfTheShutdownIsACancellation() throws Exception {
         CountDownLatch starting = new CountDownLatch(1);
         CountDownLatch closing = new CountDownLatch(1);

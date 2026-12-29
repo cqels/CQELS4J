@@ -127,7 +127,7 @@ public final class FleetMcpServerLauncher {
         try {
             status = run(server, stdin);
             server.close();   // here, not in the hook, where RDF4J's own hook drops the store lock meanwhile
-            logger.info("Exiting with status {}", status);
+            logger.info("Server closed; exiting");
         } finally {
             System.exit(status);
         }

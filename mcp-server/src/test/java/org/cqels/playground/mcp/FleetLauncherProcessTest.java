@@ -135,7 +135,7 @@ class FleetLauncherProcessTest {
             // The server's own last line, after it has closed the store, comes before the JVM starts to
             // exit. The store opening again below does not prove that: a lock goes with its process.
             int storeClosed = launch.log().indexOf("'cqels-fleet-mcp' shut down");
-            assertTrue(storeClosed >= 0 && storeClosed < launch.log().indexOf("Exiting with status 0"), launch::log);
+            assertTrue(storeClosed >= 0 && storeClosed < launch.log().indexOf("Server closed; exiting"), launch::log);
         }
         Repository repo = new SailRepository(new NativeStore(kept.toFile()));
         repo.init();
