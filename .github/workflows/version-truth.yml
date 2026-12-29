@@ -229,6 +229,27 @@ jobs:
       # mount needs.
       - run: sparql-endpoint/scripts/docker-smoke.sh
 
+  # The fleet MCP launcher: seeding, access policy, and that the process goes away with its
+  # client (cqels/CQELS4J#34, #35, #36). tools-reality builds the same jar, but only nightly and
+  # to compare the documented tools with the advertised ones.
+  mcp-server:
+    needs: version-truth
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-java@3a4f6e1af504cf6a31855fa899c6aa5355ba6c12 # v4.7.0
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+          cache-dependency-path: mcp-server/pom.xml
+      - run: echo "$PWD/scripts/ci/bin" >> "$GITHUB_PATH"   # mvn, retrying refused downloads
+      - run: mcp-server/scripts/smoke.test.sh   # needs no build: the smoke test's own failures
+      - run: mvn -B -f mcp-server/pom.xml package
+      - run: mcp-server/scripts/smoke.sh
+
   tools-reality:
     needs: version-truth
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'

@@ -12,10 +12,8 @@ import org.eclipse.rdf4j.sail.nativerdf.NativeStore;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Comparator;
+import java.util.concurrent.CancellationException;
 
 /**
  * Launches the published CQELS MCP server ({@code org.cqels:cqels-mcp}) over stdio, pre-seeded
@@ -32,9 +30,18 @@ import java.util.Comparator;
  *       repository down (releasing the NativeStore directory lock);</li>
  *   <li>build a {@link CqelsMcpServerConfig} pointing {@code rdfStorePath} at the same
  *       directory and {@link CqelsMcpServer#start() start} the server — it reopens the store,
- *       so the world is in place before the stdio transport comes up. No startup race: even a
- *       client's very first {@code tools/call} sees the seed.</li>
+ *       so the world is in place before the stdio transport comes up;</li>
+ *   <li>let the transport read stdin only once the server is fully started ({@link ClientInput}).
+ *       No startup race: even a client's very first request sees every tool and the seed.</li>
  * </ol>
+ *
+ * <p><strong>When it stops.</strong> The process ends when its client does: it exits with status 0
+ * once stdin is closed ({@link ClientInput}), and SIGTERM stops it too. Each of these, and a failed
+ * start, goes through {@link FleetServer#close()}, which closes the server and then deletes a
+ * temp store; a directory named by {@code CQELS_FLEET_STORE_DIR} is kept.
+ *
+ * <p>{@code CQELS_MCP_ACCESS_POLICY} and {@code CQELS_MCP_ACCESS_POLICY_TOOL} work as they do for
+ * the published jar ({@link AccessPolicySettings}).
  *
  * <p><strong>Where the seed lands.</strong> The server's {@code store_memory} tool stores
  * long-term facts in the {@code cqels://memory/longterm} named graph, and {@code recall_memory}
@@ -108,62 +115,54 @@ public final class FleetMcpServerLauncher {
     private static final ValueFactory VF = SimpleValueFactory.getInstance();
 
     public static void main(String[] args) {
-        // 1-2. Resolve the store directory and seed it BEFORE the server exists — the seeding
-        //      repository is shut down (lock released) before the server reopens the same path.
-        String userDir = System.getenv(ENV_STORE_DIR);
-        boolean ephemeral = userDir == null || userDir.isBlank();
-        Path storeDir;
-        int seeded;
+        // Installed before the server exists: its stdio transport takes System.in as it starts.
+        ClientInput stdin = new ClientInput(System.in);
+        System.setIn(stdin);
+
+        // Registered before anything is created: SIGTERM and Ctrl-C can come at any time.
+        FleetServer server = new FleetServer(FleetMcpServerLauncher::seedFleetWorld, FleetServer.Embedded::of);
+        Runtime.getRuntime().addShutdownHook(new Thread(server::close, "fleet-shutdown"));
+
+        int status = 1;
         try {
-            storeDir = ephemeral
-                    ? Files.createTempDirectory("cqels-fleet-store-")
-                    : Files.createDirectories(Path.of(userDir.strip()));
-            seeded = seedFleetWorld(storeDir);
-        } catch (IOException e) {
-            logger.error("Fatal: could not prepare the fleet RDF store directory", e);
-            System.exit(1);
-            return;
+            status = run(server, stdin);
+            server.close();   // here, not in the hook, where RDF4J's own hook drops the store lock meanwhile
+            logger.info("Server closed; exiting");
+        } finally {
+            System.exit(status);
         }
+    }
 
-        // 3. Point the server at the pre-seeded store. Everything else keeps the demo-friendly
-        //    defaults: stdio transport, semantic search on, buffered stream queries.
-        CqelsMcpServerConfig config = CqelsMcpServerConfig.builder()
-                .serverName("cqels-fleet-mcp")
-                .engineId("cqels-fleet-engine")
-                .rdfStorePath(storeDir.toString())
-                .build();
-        CqelsMcpServer server = new CqelsMcpServer(config);
-
-        // SIGTERM/Ctrl-C (how MCP clients stop a stdio server) and the finally block below can
-        // both fire; CqelsMcpServer.close() is idempotent, so the second call is a safe no-op.
-        // A per-launch temp store is deleted after close (the tidy demo leaves no residue); a
-        // user-chosen CQELS_FLEET_STORE_DIR is kept — that is the point of setting it.
-        Path cleanupDir = ephemeral ? storeDir : null;
-        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
-            server.close();
-            if (cleanupDir != null) {
-                deleteRecursively(cleanupDir);
-            }
-        }));
-
+    /** Starts the server and waits until its client is gone; returns the exit status. */
+    private static int run(FleetServer server, ClientInput stdin) {
         try {
-            // 4. Reopens the seeded store, wires the full tool/resource/prompt surface, starts
-            //    the engine, and begins serving stdio on the SDK's own threads — then returns.
-            server.start();
+            // Everything not set here keeps the demo-friendly defaults: stdio transport, semantic
+            // search on, buffered stream queries.
+            CqelsMcpServerConfig.Builder config = CqelsMcpServerConfig.builder()
+                    .serverName("cqels-fleet-mcp")
+                    .engineId("cqels-fleet-engine");
+            AccessPolicySettings.apply(config, System::getenv, System::getProperty);
+
+            String userDir = System.getenv(ENV_STORE_DIR);
+            boolean ephemeral = userDir == null || userDir.isBlank();
+            // Returns once the server is up; it serves stdio on the SDK's own threads.
+            int seeded = server.start(config, ephemeral ? null : Path.of(userDir.strip()));
             logger.info("CQELS fleet MCP server is running (stdio); seeding changed {} by {} facts "
-                    + "at '{}'{}", LONGTERM_GRAPH, seeded, storeDir,
+                    + "at '{}'{}", LONGTERM_GRAPH, seeded, server.storeDir(),
                     ephemeral ? " (per-launch temp store; set " + ENV_STORE_DIR + " to persist)" : "");
 
-            // Park main: the server runs on its own threads until the client signals us.
-            Thread.currentThread().join();
+            stdin.open();   // not before: the transport is up earlier than the tools are
+            stdin.awaitEnd();
+            logger.info("The client closed stdin; stopping");
+            return 0;
+        } catch (CancellationException e) {
+            return 0;   // a signal arrived during start-up; the JVM is already exiting
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            logger.info("Main thread interrupted");
-        } catch (Exception e) {
-            logger.error("Fatal error starting the CQELS fleet MCP server", e);
-            System.exit(1);
-        } finally {
-            server.close();
+            return 1;
+        } catch (Throwable t) {
+            logger.error("Fatal error; the CQELS fleet MCP server is stopping", t);
+            return 1;
         }
     }
 
@@ -259,21 +258,6 @@ public final class FleetMcpServerLauncher {
         IRI z = VF.createIRI(zoneIri);
         conn.add(z, VF.createIRI(ZONE + "speedLimit"), VF.createLiteral(speedLimit), graph);
         conn.add(z, VF.createIRI(EX + "area"), VF.createLiteral(wkt, VF.createIRI(GEO_WKT)), graph);
-    }
-
-    /** Best-effort recursive delete of the per-launch temp store (children before parents). */
-    private static void deleteRecursively(Path dir) {
-        try (var paths = Files.walk(dir)) {
-            paths.sorted(Comparator.reverseOrder()).forEach(p -> {
-                try {
-                    Files.deleteIfExists(p);
-                } catch (IOException ignored) {
-                    // best-effort cleanup of a temp dir
-                }
-            });
-        } catch (IOException ignored) {
-            // best-effort cleanup of a temp dir
-        }
     }
 
     private FleetMcpServerLauncher() { }

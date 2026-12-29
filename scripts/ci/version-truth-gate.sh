@@ -1517,9 +1517,9 @@ if [ "$DEEP" -eq 1 ]; then
     #   * stdin must stay OPEN. Feeding the requests from a file EOFs stdin
     #     immediately and the server shuts down before answering anything — the
     #     transcript came back empty.
-    #   * the server must be killable BY PID. It does not exit when stdin
-    #     finally closes, so `{ … } | java …` never returns and the gate hangs
-    #     forever.
+    #   * the server must be killable BY PID. It exits when stdin closes
+    #     (cqels/CQELS4J#34), but the writer below holds stdin open for up to a
+    #     minute, and a build in which that regressed must not hang the gate.
     #
     # A FIFO gives both: a background writer holds the pipe open, and java is a
     # plain background job whose pid we own.
