@@ -265,6 +265,20 @@ explains which route fits which job, and
 
 ---
 
+## Connect nodes with the P2P plugin
+
+[CQELS P2P](https://github.com/cqels/cqels-p2p) is a separate plugin that connects CQELS MCP servers directly to each
+other. A node can follow another node's stream, query it continuously, or ask a named peer a one-shot SPARQL query.
+Nodes behind NAT connect through a relay hub, with traffic encrypted end to end.
+
+It is an alpha with its own [releases](https://github.com/cqels/cqels-p2p/releases), and it is off until you
+enable it. It runs with the `cqels-mcp-<version>-shaded.jar` from this repository's
+[releases](https://github.com/cqels/CQELS4J/releases); use the same version of both. Its
+[README](https://github.com/cqels/cqels-p2p#readme) has the install steps and an example with a hub and two nodes.
+Read its [security notes](https://github.com/cqels/cqels-p2p/blob/main/SECURITY.md) before you open a port.
+
+---
+
 ## Interoperability with COVESA CDSP
 
 [CDSP_MAPPING.md](CDSP_MAPPING.md) maps the [COVESA CDSP](https://github.com/COVESA/cdsp)
